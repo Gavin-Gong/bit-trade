@@ -23,6 +23,7 @@ export function AppLogo(props: AppLogoProps) {
 
 // Exact Lucide 24x24 stroke geometry (ISC licensed, lucide.dev)
 const LUCIDE_PATHS = {
+  "loader-circle": ["M12 2a10 10 0 1 0 10 10"],
   "refresh-cw": [
     "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
     "M21 3v5h-5",

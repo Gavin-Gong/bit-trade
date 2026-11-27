@@ -38,8 +38,12 @@ export function paperAccount(current: ConnectedAccount): ConnectedAccount {
     warning: current.mode === "live" ? undefined : current.warning, session: current.paperSession() };
 }
 
-export async function connectAccount(credentials: Credentials): Promise<ConnectedAccount> {
+export async function connectAccount(credentials: Credentials, options: { preloadInstruments?: boolean } = {}): Promise<ConnectedAccount> {
   const api = liveApi(credentials);
+  // A remembered live account normally needs both signed reads. Handle an early
+  // rejection even if the permission check fails and never consumes this result.
+  const instruments = options.preloadInstruments ? api.instruments() : undefined;
+  void instruments?.catch(() => {});
   let access;
   let warning: string | undefined;
   try {
@@ -52,7 +56,7 @@ export async function connectAccount(credentials: Credentials): Promise<Connecte
   let initialInstruments: Instrument[] | undefined;
   if (access?.market !== false) {
     try {
-      initialInstruments = await api.instruments();
+      initialInstruments = await (instruments ?? api.instruments());
     } catch (error) {
       if (!(error instanceof BitgetError && error.code === "40014")) throw error;
       // A denial alone does not authenticate a key. A successful signed account read does.

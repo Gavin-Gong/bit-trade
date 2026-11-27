@@ -92,8 +92,15 @@ test("restores remembered paper and live accounts after verification and honors 
   await next.press("id:connect-account-btn");
   await next.waitFor("text:实盘账户 · 已连接");
   const release = { ...modules, nsh: { appInfo: { development: false } } };
-  const live = await open("./App.tsx", { ...desktop, storage: next.storage(), network, modules: release });
+  const live = await open("./App.tsx", { ...desktop, storage: next.storage(), modules: release,
+    network: { ...network, [infoUrl]: { ...network[infoUrl], delay: 850 } },
+  });
+  await live.waitFor("id:startup-indicator");
+  expect(live.shows("id:app-root")).toBe(false);
+  expect(live.shows("id:account-dialog")).toBe(false);
+  expect(live.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(1);
   await live.waitFor("text:实盘账户 · 已连接");
+  expect(live.shows("id:startup-indicator")).toBe(false);
   expect(live.shows("id:account-dialog")).toBe(false);
   expect(writes()).toBe(0);
   await live.press("id:topbar-connect-btn");
@@ -120,6 +127,7 @@ test("requires setup when saved credentials fail verification or disappear", asy
   });
   await denied.waitFor("text:API 签名错误 (40009)");
   expect(denied.shows("id:account-dialog")).toBe(true);
+  expect(denied.shows("id:startup-indicator")).toBe(false);
   expect(denied.shows("id:app-root")).toBe(false);
 
   const changed = await open("./App.tsx", { ...desktop, storage: saved.storage(), network,

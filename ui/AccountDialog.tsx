@@ -49,8 +49,8 @@ export function AccountDialog(props: AccountDialogProps) {
     }
   }
 
-  async function verifySelection(creds: Credentials) {
-    const verified = await connectAccount(creds);
+  async function verifySelection(creds: Credentials, preloadInstruments = false) {
+    const verified = await connectAccount(creds, { preloadInstruments });
     return paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
   }
 
@@ -64,7 +64,7 @@ export function AccountDialog(props: AccountDialogProps) {
       if ((mode === "live" || mode === "demo") && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint)) {
         const stored = await readSavedCredentials();
         if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error("已保存的账户凭证已变更或移除，请重新连接");
-        const account = await verifySelection(stored);
+        const account = await verifySelection(stored, mode === "live");
         if (account.mode !== mode) throw new Error("此账户当前仅支持模拟交易，请确认后连接");
         props.onConnect(account);
         return;

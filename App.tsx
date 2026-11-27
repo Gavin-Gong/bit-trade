@@ -1,6 +1,7 @@
-import { batch, mount, signal, Text, View } from "nsh";
+import { batch, mount, signal, View } from "nsh";
 import type { ConnectedAccount } from "./cfd";
 import { AccountDialog } from "./ui/AccountDialog";
+import { StartupIndicator } from "./ui/StartupIndicator";
 import { TradingApp } from "./ui/TradingApp";
 
 function App() {
@@ -23,9 +24,7 @@ function App() {
           market={current().market} quoteWatchlist={current().quoteWatchlist} initialInstruments={current().initialInstruments} warning={warning()} onSettings={() => settings.set(true)} />}
       </Each>
       <If when={!account() && !settings()}>
-        <View class="flex-1 items-center justify-center">
-          <Text class="text-sm text-muted-foreground">正在恢复账户连接…</Text>
-        </View>
+        <StartupIndicator />
       </If>
       <AccountDialog open={settings} onConnect={enter} onSetupRequired={() => settings.set(true)}
         onClose={account() ? () => settings.set(false) : undefined} />
