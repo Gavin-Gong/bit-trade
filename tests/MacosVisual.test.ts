@@ -22,7 +22,7 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
     colorScheme: "dark",
   });
   await enterCredentials(app);
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
   await app.wait(250);
 
   // 1. Main Market Terminal (Dark Mode)
@@ -88,21 +88,22 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   await app.wait(150);
   await snap(app, "07-account-connect-dialog.png");
 
-  // 6. Pending Review Lock Banner + Stale Quote state
+  // 6. Timeout feedback and stale quote state
   const edge = await open("./fixtures/EdgeStatesApp.tsx", {
     width: 1280,
     height: 820,
     platform: "macos",
     colorScheme: "dark",
   });
-  await edge.waitFor("id:symbol-item-XAUUSD.s");
+  await edge.waitFor("id:symbol-item-XAUUSD");
   await edge.press("id:submit-order-btn");
   await edge.waitFor("id:order-confirm-dialog");
   await edge.press("id:confirm-order-submit");
-  await edge.waitFor("id:pending-review-banner");
-  await edge.press("id:symbol-item-EURUSD.s");
+  await edge.waitFor("id:order-confirm-dialog", { state: "gone" });
+  expect(edge.enabled("id:submit-order-btn")).toBe(true);
+  await edge.press("id:symbol-item-EURUSD");
   await edge.waitFor("id:stale-quote-badge");
   await edge.wait(150);
-  await snap(edge, "08-pending-review-and-stale-quote.png");
-  expect(edge.shows("id:pending-review-banner")).toBe(true);
+  await snap(edge, "08-timeout-and-stale-quote.png");
+  expect(edge.texts().join(" ")).toContain("未收到确认");
 });

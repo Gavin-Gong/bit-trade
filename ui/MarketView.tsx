@@ -2,7 +2,6 @@ import { effect, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Input } from "nsh/base";
 import { isStale, validateOrder } from "../cfd/model";
 import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
-import type { PendingTrade } from "../cfd/session";
 import { CandleChart } from "./CandleChart";
 import {
   enableLabel,
@@ -18,6 +17,7 @@ import {
 
 export interface MarketViewProps {
   instruments: () => MarketListing[];
+  watchlist: () => MarketListing[];
   selectedSymbol: () => string;
   tickers: () => Record<string, Ticker>;
   candles: () => Candle[];
@@ -30,7 +30,6 @@ export interface MarketViewProps {
   funds: () => Funds | null;
   positions: () => Position[];
   openOrders: () => Order[];
-  pendingTrade: () => PendingTrade | null;
   tradeBusy: () => boolean;
   onSelectSymbol: (symbol: string) => void;
   onIntervalChange: (interval: Interval) => void;
@@ -98,7 +97,6 @@ export function MarketView(props: MarketViewProps) {
     const quote = activeTicker();
     if (!activeListing()) return "请选择有效品种";
     if (!quote) return "暂无该品种报价，请刷新行情";
-    if (props.pendingTrade()) return "存在待核对交易，请先完成核对";
     const draft = buildDraftOrder();
     if (!draft) return "请输入完整下单信息";
     if (!draft.qty) return "请输入委托手数";
@@ -128,18 +126,18 @@ export function MarketView(props: MarketViewProps) {
     >
       <View class="flex-row items-center justify-between px-3.5 py-2.5 border-b border-border">
         <Text class="text-xs font-semibold text-foreground">账户 CFD 品种</Text>
-        <Text class="text-[11px] text-muted-foreground">{props.instruments().length} 个</Text>
+        <Text class="text-[11px] text-muted-foreground">{props.watchlist().length} 个</Text>
       </View>
       <Scroll class="flex-1" contentClass="p-2 gap-1.5">
         <If
-          when={props.instruments().length > 0}
+          when={props.watchlist().length > 0}
           else={
             <View class="p-4 items-center">
               <Text class="text-xs text-muted-foreground">暂无可用 CFD 品种</Text>
             </View>
           }
         >
-          <Each of={props.instruments()} key={(i) => i.symbol}>
+          <Each of={props.watchlist()} key={(i) => i.symbol}>
             {(inst) => {
               const selected = () => inst().symbol === props.selectedSymbol();
               const quote = () => props.tickers()[inst().symbol];
@@ -432,12 +430,12 @@ export function MarketView(props: MarketViewProps) {
                         <View
                           testID={`quick-cancel-${o().orderId}`}
                           role="button"
-                          accessibilityState={{ disabled: props.pendingTrade() !== null || props.tradeBusy() }}
+                          accessibilityState={{ disabled: props.tradeBusy() }}
                           onPress={() => {
-                            if (!props.pendingTrade() && !props.tradeBusy()) props.onRequestCancelOrder(o());
+                            if (!props.tradeBusy()) props.onRequestCancelOrder(o());
                           }}
                           class="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 cursor-pointer"
-                          classList={{ "opacity-40": props.pendingTrade() !== null || props.tradeBusy() }}
+                          classList={{ "opacity-40": props.tradeBusy() }}
                         >
                           <Text class="text-xs font-medium text-rose-500">撤单</Text>
                         </View>
@@ -487,12 +485,12 @@ export function MarketView(props: MarketViewProps) {
                       <View
                         testID={`quick-close-${p().positionId}`}
                         role="button"
-                        accessibilityState={{ disabled: props.pendingTrade() !== null || props.tradeBusy() }}
+                        accessibilityState={{ disabled: props.tradeBusy() }}
                         onPress={() => {
-                          if (!props.pendingTrade() && !props.tradeBusy()) props.onRequestClosePosition(p());
+                          if (!props.tradeBusy()) props.onRequestClosePosition(p());
                         }}
                         class="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer"
-                        classList={{ "opacity-40": props.pendingTrade() !== null || props.tradeBusy() }}
+                        classList={{ "opacity-40": props.tradeBusy() }}
                       >
                         <Text class="text-xs font-medium text-amber-500">平仓</Text>
                       </View>

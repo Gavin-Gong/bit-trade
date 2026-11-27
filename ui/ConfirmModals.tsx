@@ -2,8 +2,7 @@ import { effect, signal, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { decimal, units, validateClose } from "../cfd/model";
 import type { Instrument, Order, PlaceOrder, Position } from "../cfd/model";
-import type { PendingTrade } from "../cfd/session";
-import { formatSignedMoney, fractionCloseQty, pendingKindLabel } from "./format";
+import { formatSignedMoney, fractionCloseQty } from "./format";
 
 export interface OrderConfirmDialogProps {
   order: () => PlaceOrder | null;
@@ -36,7 +35,7 @@ export function OrderConfirmDialog(props: OrderConfirmDialogProps) {
               <View class="gap-1">
                 <Text class="text-base font-semibold text-foreground">确认提交 CFD 订单</Text>
                 <Text class="text-xs text-muted-foreground">
-                  请核对完整品种代码、方向、数量与价格类型。提交后如超时将进入待核对状态，不会自动重发。
+                  请确认品种、方向、手数与价格。
                 </Text>
               </View>
 
@@ -393,77 +392,6 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
                 <Text class="text-xs font-semibold text-white">
                   {props.busy() ? "平仓中..." : "确认市价平仓"}
                 </Text>
-              </View>
-            </View>
-          </View>
-        )}
-      </If>
-    </Dialog>
-  );
-}
-
-export interface AcknowledgeReviewDialogProps {
-  pending: () => PendingTrade | null;
-  open: () => boolean;
-  busy: () => boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}
-
-export function AcknowledgeReviewDialog(props: AcknowledgeReviewDialogProps) {
-  return (
-    <Dialog
-      testID="ack-review-dialog"
-      open={props.open() && props.pending() !== null}
-      animation="fade"
-      closeOnEscape={!props.busy()}
-      closeOnBackdropPress={!props.busy()}
-      onOpenChange={(e) => {
-        if (!e.open && !props.busy()) props.onCancel();
-      }}
-      backdropClass="bg-black/60"
-      class="w-[400px] max-w-[92%] rounded-xl border border-amber-500/40 bg-card p-5 gap-4"
-      style={{ margin: "auto", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
-    >
-      <If when={props.pending()}>
-        {(p) => (
-          <View class="gap-4">
-            <View class="gap-1">
-              <Text class="text-base font-semibold text-foreground">确认解除待核对锁定</Text>
-              <Text class="text-xs text-muted-foreground">
-                解除后将重新允许提交新订单、撤单与平仓。请先确认你已在「订单」与「账户与持仓」中核实该笔操作结果。
-              </Text>
-            </View>
-            <View class="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 gap-1">
-              <Text class="text-xs font-medium text-amber-500">
-                待核对操作：{pendingKindLabel(p().kind)} · {p().symbol}
-              </Text>
-              <Text class="text-xs text-muted-foreground">
-                {p().trxId
-                  ? `请求号 trxId: ${p().trxId}`
-                  : p().orderId
-                    ? `订单号 orderId: ${p().orderId}`
-                    : p().positionId
-                      ? `持仓号 positionId: ${p().positionId}`
-                      : "未收到交易所回执号，需人工核对订单和持仓。"}
-              </Text>
-            </View>
-            <View class="flex-row justify-end gap-2.5">
-              <View
-                testID="ack-dialog-cancel"
-                role="button"
-                onPress={props.onCancel}
-                class="px-4 py-2 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
-              >
-                <Text class="text-xs font-medium text-foreground">返回核对</Text>
-              </View>
-              <View
-                testID="ack-dialog-confirm"
-                role="button"
-                onPress={() => { if (!props.busy()) props.onConfirm(); }}
-                class="px-4 py-2 rounded-md bg-amber-600 hover:bg-amber-500 cursor-pointer"
-              >
-                <Text class="text-xs font-semibold text-white">我已核实，解除锁定</Text>
               </View>
             </View>
           </View>

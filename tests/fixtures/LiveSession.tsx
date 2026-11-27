@@ -1,13 +1,13 @@
 import { mount, signal, Text, View } from "nsh";
 import { createLiveSession } from "../../cfd";
 
-// Exercise the public client with the native runtime's fetch, crypto and persistent Storage.
+// Exercise the public client with the native runtime's fetch and signing.
 function Probe() {
   const session = createLiveSession({ apiKey: "fixture-key", secret: "fixture-secret", passphrase: "fixture-pass" });
   const message = signal("Ready");
   async function submit() {
     try {
-      const result = await session.place({ symbol: "XAUUSD.s", orderType: "market", side: "buy", qty: "0.30" });
+      const result = await session.place({ symbol: "XAUUSD", orderType: "market", side: "buy", qty: "0.30" });
       message.set(result.status);
     } catch (e) { message.set(String(e)); }
   }

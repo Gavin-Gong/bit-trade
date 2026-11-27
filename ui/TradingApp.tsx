@@ -1,6 +1,6 @@
 import { batch, colorScheme, effect, keymap, lifecycle, network, setColorScheme, signal, Text, View, wakeCount } from "nsh";
 import type { ConnectedAccount } from "../cfd";
-import type { CfdSession, PendingTrade, TradeResult } from "../cfd";
+import type { CfdSession, TradeResult } from "../cfd";
 import type {
   Candle,
   Funds,
@@ -16,12 +16,11 @@ import type {
 } from "../cfd/model";
 import { AccountView } from "./AccountView";
 import {
-  AcknowledgeReviewDialog,
   CancelConfirmDialog,
   ClosePositionDialog,
   OrderConfirmDialog,
 } from "./ConfirmModals";
-import { formatMoney, formatTradeSummary, pendingKindLabel } from "./format";
+import { formatMoney, formatTradeSummary } from "./format";
 import { MarketView } from "./MarketView";
 import { OrdersView } from "./OrdersView";
 
@@ -62,7 +61,7 @@ export function TradingApp(props: TradingAppProps) {
   const historyDays = signal<7 | 30>(30);
   const historyCursors = signal<(string | undefined)[]>([undefined]);
   const historyHasNext = signal(false);
-  const pendingTrade = signal<PendingTrade | null>(null);
+  const watchlist = signal<MarketListing[]>([]);
 
   // Loading & error states
   const bootError = signal<string | null>(null);
@@ -81,7 +80,6 @@ export function TradingApp(props: TradingAppProps) {
   const confirmOrder = signal<PlaceOrder | null>(null);
   const confirmCancel = signal<Order | null>(null);
   const confirmClose = signal<Position | null>(null);
-  const ackDialogOpen = signal(false);
   const notice = signal<{ tone: "ok" | "warn" | "error"; text: string } | null>(props.warning ? { tone: "warn", text: props.warning } : null);
 
   // Monotonic guards against out-of-order async responses across symbol/session switches.
@@ -97,15 +95,6 @@ export function TradingApp(props: TradingAppProps) {
 
   function showNotice(tone: "ok" | "warn" | "error", text: string) {
     notice.set({ tone, text });
-  }
-
-  async function refreshPending(epoch = sessionEpoch) {
-    try {
-      const p = await session().pending();
-      if (epoch === sessionEpoch) pendingTrade.set(p);
-    } catch {
-      // Keep last known pending state if journal read transiently fails.
-    }
   }
 
   async function refreshQuotes(epoch = sessionEpoch) {
@@ -212,9 +201,11 @@ export function TradingApp(props: TradingAppProps) {
       ? quotes.map(quoteListing)
       : (initialInstruments ?? await session().instruments()).map(rule => ({ symbol: rule.symbol, digits: rule.digits, rule }));
     if (epoch !== sessionEpoch) return;
-    const firstSym = instList[0]?.symbol ?? "";
+    const visible = instList.filter(item => !item.symbol.includes("."));
+    const firstSym = visible[0]?.symbol ?? "";
     batch(() => {
       instruments.set(instList);
+      watchlist.set(visible);
       selectedSymbol.set(firstSym);
       tickers.set(Object.fromEntries((quotes ?? []).map(ticker => [ticker.symbol, ticker])));
       candles.set([]);
@@ -231,7 +222,6 @@ export function TradingApp(props: TradingAppProps) {
       positionsError.set(null);
     });
     await Promise.all([
-      refreshPending(epoch),
       ...(quotes ? [] : [refreshQuotes(epoch)]),
       refreshAccount(epoch),
       firstSym ? refreshCandles(firstSym, interval(), candleSide(), epoch) : Promise.resolve(),
@@ -241,7 +231,6 @@ export function TradingApp(props: TradingAppProps) {
 
   async function refreshActiveTab() {
     const epoch = sessionEpoch;
-    await refreshPending(epoch);
     const tab = activeTab();
     if (tab === "market") {
       await Promise.all([
@@ -272,7 +261,7 @@ export function TradingApp(props: TradingAppProps) {
   }
 
   function cycleSymbol(delta: 1 | -1) {
-    const list = instruments();
+    const list = watchlist();
     if (list.length < 2) return;
     const idx = list.findIndex((i) => i.symbol === selectedSymbol());
     const next = (idx + delta + list.length) % list.length;
@@ -311,14 +300,9 @@ export function TradingApp(props: TradingAppProps) {
     void refreshOrders(selectedSymbol());
   }
 
-  async function afterTradeResult(result: TradeResult, fallbackTone: "ok" | "warn" = "ok") {
-    if (result.status === "pending_review") {
-      notice.set(null);
-    } else {
-      showNotice(fallbackTone, formatTradeSummary(result));
-    }
+  async function afterTradeResult(result: TradeResult) {
+    showNotice(result.status === "unconfirmed" ? "warn" : "ok", formatTradeSummary(result));
     await Promise.all([
-      refreshPending(),
       refreshAccount(),
       refreshOrders(selectedSymbol()),
       refreshQuotes(),
@@ -336,7 +320,6 @@ export function TradingApp(props: TradingAppProps) {
     } catch (e) {
       confirmOrder.set(null);
       showNotice("error", e instanceof Error ? e.message : "下单失败");
-      await refreshPending();
     } finally {
       tradeBusy.set(false);
     }
@@ -351,13 +334,12 @@ export function TradingApp(props: TradingAppProps) {
       if (result.status === "filled") {
         showNotice("warn", `订单 ${order.orderId} 已成交，无需撤单（${formatTradeSummary(result)}）`);
       } else {
-        showNotice(result.status === "pending_review" ? "warn" : "ok", formatTradeSummary(result));
+        showNotice(result.status === "unconfirmed" ? "warn" : "ok", formatTradeSummary(result));
       }
-      await Promise.all([refreshPending(), refreshAccount(), refreshOrders(selectedSymbol())]);
+      await Promise.all([refreshAccount(), refreshOrders(selectedSymbol())]);
     } catch (e) {
       confirmCancel.set(null);
       showNotice("error", e instanceof Error ? e.message : "撤单失败");
-      await refreshPending();
     } finally {
       tradeBusy.set(false);
     }
@@ -373,42 +355,6 @@ export function TradingApp(props: TradingAppProps) {
     } catch (e) {
       confirmClose.set(null);
       showNotice("error", e instanceof Error ? e.message : "平仓失败");
-      await refreshPending();
-    } finally {
-      tradeBusy.set(false);
-    }
-  }
-
-  async function executeReconcile() {
-    if (tradeBusy()) return;
-    tradeBusy.set(true);
-    try {
-      const result = await session().reconcile();
-      if (!result) {
-        showNotice("ok", "当前没有待核对记录");
-      } else if (result.status === "pending_review") {
-        showNotice("warn", "尚未匹配到最终结果。请核对订单与持仓，确认后可人工解除锁定。");
-      } else {
-        showNotice("ok", `核对完成：${formatTradeSummary(result)}`);
-      }
-      await Promise.all([refreshPending(), refreshAccount(), refreshOrders(selectedSymbol())]);
-    } catch (e) {
-      showNotice("error", e instanceof Error ? e.message : "重新核对失败");
-    } finally {
-      tradeBusy.set(false);
-    }
-  }
-
-  async function executeAcknowledgeReview() {
-    if (tradeBusy()) return;
-    tradeBusy.set(true);
-    try {
-      await session().acknowledgeReview();
-      ackDialogOpen.set(false);
-      showNotice("ok", "已解除待核对锁定，可以继续交易操作");
-      await Promise.all([refreshPending(), refreshAccount(), refreshOrders(selectedSymbol())]);
-    } catch (e) {
-      showNotice("error", e instanceof Error ? e.message : "解除锁定失败");
     } finally {
       tradeBusy.set(false);
     }
@@ -628,66 +574,6 @@ export function TradingApp(props: TradingAppProps) {
         </View>
       </View>
 
-      {/* Pending Review Lock Banner (Visible Across All Tabs) */}
-      <If when={pendingTrade()}>
-        {(p) => (
-          <View
-            testID="pending-review-banner"
-            role="alert"
-            class="flex-row items-center justify-between flex-wrap gap-3 px-4 py-2.5 bg-amber-500/15 border-b border-amber-500/40"
-          >
-            <View class="flex-1 min-w-[260px] gap-0.5">
-              <Text class="text-xs font-bold text-amber-500">
-                待核对锁定：{pendingKindLabel(p().kind)} {p().symbol}（已禁止再次提交，防止重复下单）
-              </Text>
-              <Text class="text-xs text-foreground">
-                {p().trxId
-                  ? `已获取请求号 trxId: ${p().trxId}，可点击「重新核对」查询挂单与历史订单。`
-                  : p().orderId
-                    ? `待核对订单号 orderId: ${p().orderId}，请点击「重新核对」或检查订单页。`
-                    : p().positionId
-                      ? `待核对持仓号 positionId: ${p().positionId}，请点击「重新核对」核实剩余手数。`
-                      : "提交未收到交易所回执，请前往订单与持仓页人工核实，切勿重复下单。"}
-              </Text>
-            </View>
-
-            <View class="flex-row items-center gap-2">
-              <View
-                testID="reconcile-btn"
-                role="button"
-                accessibilityState={{ disabled: tradeBusy() }}
-                onPress={() => { void executeReconcile(); }}
-                class="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 cursor-pointer"
-                classList={{ "opacity-50": tradeBusy() }}
-              >
-                <Text class="text-xs font-semibold text-white">
-                  {tradeBusy() ? "核对中..." : "重新核对"}
-                </Text>
-              </View>
-              <View
-                testID="pending-goto-orders"
-                role="button"
-                onPress={() => {
-                  activeTab.set("orders");
-                  void refreshOrders(p().symbol);
-                }}
-                class="px-2.5 py-1.5 rounded-md bg-card border border-border hover:bg-secondary cursor-pointer"
-              >
-                <Text class="text-xs font-medium text-foreground">查看订单</Text>
-              </View>
-              <View
-                testID="open-ack-review-btn"
-                role="button"
-                onPress={() => ackDialogOpen.set(true)}
-                class="px-2.5 py-1.5 rounded-md border border-amber-500/50 hover:bg-amber-500/20 cursor-pointer"
-              >
-                <Text class="text-xs font-medium text-amber-500">人工核实后解锁</Text>
-              </View>
-            </View>
-          </View>
-        )}
-      </If>
-
       {/* Action Feedback Banner */}
       <If when={notice()}>
         {(n) => (
@@ -730,6 +616,7 @@ export function TradingApp(props: TradingAppProps) {
           <View class="flex-1 min-h-0">
             <If when={activeTab() === "market"}>
               <MarketView
+                watchlist={watchlist}
                 instruments={instruments}
                 selectedSymbol={selectedSymbol}
                 tickers={tickers}
@@ -743,7 +630,6 @@ export function TradingApp(props: TradingAppProps) {
                 funds={funds}
                 positions={positions}
                 openOrders={openOrders}
-                pendingTrade={pendingTrade}
                 tradeBusy={tradeBusy}
                 onSelectSymbol={handleSelectSymbol}
                 onIntervalChange={handleIntervalChange}
@@ -773,7 +659,6 @@ export function TradingApp(props: TradingAppProps) {
                 loading={ordersLoading}
                 openError={openOrdersError}
                 historyError={historyError}
-                pendingTrade={pendingTrade}
                 tradeBusy={tradeBusy}
                 onSelectSymbol={handleSelectSymbol}
                 onHistoryDaysChange={handleHistoryDaysChange}
@@ -791,7 +676,6 @@ export function TradingApp(props: TradingAppProps) {
                 fundsError={fundsError}
                 positionsError={positionsError}
                 loading={accountLoading}
-                pendingTrade={pendingTrade}
                 tradeBusy={tradeBusy}
                 onRefresh={() => { void refreshAccount(); }}
                 onOpenConnect={openSettings}
@@ -853,13 +737,6 @@ export function TradingApp(props: TradingAppProps) {
         onConfirm={(p, q) => { void executeClosePosition(p, q); }}
       />
 
-      <AcknowledgeReviewDialog
-        pending={pendingTrade}
-        open={ackDialogOpen}
-        busy={tradeBusy}
-        onCancel={() => ackDialogOpen.set(false)}
-        onConfirm={() => { void executeAcknowledgeReview(); }}
-      />
     </View>
   );
 }

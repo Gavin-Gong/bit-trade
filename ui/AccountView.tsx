@@ -1,6 +1,5 @@
 import { Scroll, Text, View } from "nsh";
 import type { Funds, Position } from "../cfd/model";
-import type { PendingTrade } from "../cfd/session";
 import { formatMoney, formatSignedMoney, isPermissionError } from "./format";
 
 export interface AccountViewProps {
@@ -9,7 +8,6 @@ export interface AccountViewProps {
   fundsError: () => string | null;
   positionsError: () => string | null;
   loading: () => boolean;
-  pendingTrade: () => PendingTrade | null;
   tradeBusy: () => boolean;
   onRefresh: () => void;
   onOpenConnect: () => void;
@@ -246,12 +244,12 @@ export function AccountView(props: AccountViewProps) {
                           testID={`close-position-btn-${p().positionId}`}
                           role="button"
                           accessibilityLabel={`平仓 ${p().positionId}`}
-                          accessibilityState={{ disabled: props.pendingTrade() !== null || props.tradeBusy() }}
+                          accessibilityState={{ disabled: props.tradeBusy() }}
                           onPress={() => {
-                            if (!props.pendingTrade() && !props.tradeBusy()) props.onRequestClose(p());
+                            if (!props.tradeBusy()) props.onRequestClose(p());
                           }}
                           class="px-3 py-1.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer"
-                          classList={{ "opacity-40": props.pendingTrade() !== null || props.tradeBusy() }}
+                          classList={{ "opacity-40": props.tradeBusy() }}
                         >
                           <Text class="text-xs font-semibold text-amber-500">平仓</Text>
                         </View>

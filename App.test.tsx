@@ -28,14 +28,14 @@ test("requires verified credentials on every launch and keeps rejected keys at t
 const cfdUrl = "https://api.bitget.com/api/v3/cfd/";
 async function marketNetwork(permType: string) {
   const demo = demoApi();
-  const symbol = "XAUUSD.pro";
+  const symbol = "XAUUSD";
   const rule = { ...(await demo.instruments())[0], symbol, contractSize: "100.0" };
   const quote = { ...(await demo.tickers())[0], symbol, bid1: "2999.90", ask1: "3000.00" };
   const ok = (data: unknown) => ({ body: { code: "00000", data } });
   return {
     [infoUrl]: ok({ permType, permissions: ["uta_trade"] }),
-    [cfdUrl + "account/instruments"]: ok([rule]),
-    [cfdUrl + "market/tickers*"]: ok([quote]),
+    [cfdUrl + "account/instruments"]: ok([{ ...rule, symbol: "XAUUSD.s" }, rule, { ...rule, symbol: "XAUUSD.pro" }]),
+    [cfdUrl + "market/tickers*"]: ok([{ ...quote, symbol: "XAUUSD.s" }, quote, { ...quote, symbol: "XAUUSD.pro" }]),
     [cfdUrl + "market/history-candlestick*"]: ok([]),
     [cfdUrl + "account/fund-detail"]: ok({ ...await demo.funds(), equity: "4567" }),
     [cfdUrl + "trade/current-positions"]: ok([]),
@@ -54,7 +54,7 @@ test("40014 on UTA account info still admits a verified classic key to paper tra
   } });
   await enterCredentials(app);
   await app.waitFor("text:模拟账户 · 模拟行情");
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
   expect(app.requests().every(r => r.method === "GET")).toBe(true);
 });
 
@@ -89,11 +89,13 @@ test("a verified trade-only write key uses live tickers when account management 
     ...await marketNetwork("read_and_write"), [cfdUrl + "account/instruments"]: denied,
     [cfdUrl + "account/fund-detail"]: denied,
     ["POST " + cfdUrl + "trade/place-order"]: { body: { code: "00000", data: { trxId: "fixture-trx" } } },
-    [cfdUrl + "trade/unfilled-order*"]: { body: { code: "00000", data: [{ symbol: "XAUUSD.pro", orderId: "fixture-order", trxId: "fixture-trx", orderType: "limit", side: "buy", qty: "0.01", price: "2400" }] } },
+    [cfdUrl + "trade/unfilled-order*"]: { body: { code: "00000", data: [{ symbol: "XAUUSD", orderId: "fixture-order", trxId: "fixture-trx", orderType: "limit", side: "buy", qty: "0.01", price: "2400" }] } },
   } });
   await enterCredentials(app);
   await app.waitFor("text:实盘账户 · 已连接");
-  await app.waitFor("id:symbol-item-XAUUSD.pro");
+  await app.waitFor("id:symbol-item-XAUUSD");
+  expect(app.shows("id:symbol-item-XAUUSD.s")).toBe(false);
+  expect(app.shows("id:symbol-item-XAUUSD.pro")).toBe(false);
   await app.waitFor("text:3000.00");
   await app.press("id:type-limit-btn");
   await app.press("id:lot-preset-0.01");
@@ -105,7 +107,9 @@ test("a verified trade-only write key uses live tickers when account management 
   await app.waitFor("id:order-confirm-dialog", { state: "gone" });
   expect(app.texts().join(" ")).toContain("已挂单");
   await app.press("id:nav-tab-orders");
-  await app.waitFor("id:orders-symbol-XAUUSD.pro");
+  await app.waitFor("id:orders-symbol-XAUUSD");
+  await app.press("id:orders-symbol-XAUUSD.s");
+  await app.waitFor("text:品种 XAUUSD.s · 支持单笔按 orderId 撤单");
   await app.press("id:nav-tab-account");
   await app.waitFor("text:读取 CFD 资金需要 UTA 账户管理只读权限 (40014)");
   expect(app.requests().some(r => r.url.includes("trade/current-positions"))).toBe(true);
@@ -114,7 +118,7 @@ test("a verified trade-only write key uses live tickers when account management 
   await app.press("id:topbar-connect-btn");
   await app.press("id:use-demo-btn");
   await app.waitFor("text:模拟账户 · 模拟行情");
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
   expect(app.requests().filter(r => r.method === "POST").map(r => r.url)).toEqual([cfdUrl + "trade/place-order"]);
 });
 
@@ -133,6 +137,8 @@ test("a read-only trading key gets Bitget prices and executes trades only in the
   await enterCredentials(app);
   await app.waitFor("text:模拟账户 · Bitget 行情");
   await app.waitFor("text:3000.00");
+  expect(app.shows("id:symbol-item-XAUUSD.s")).toBe(false);
+  expect(app.shows("id:symbol-item-XAUUSD.pro")).toBe(false);
   await app.press("id:lot-preset-0.30");
   await app.press("id:submit-order-btn");
   await app.press("id:confirm-order-submit");
@@ -154,20 +160,20 @@ test("a trading key opens the live account by default and can switch to paper wi
   expect(app.requests().filter(r => r.method === "POST").length).toBe(0);
 });
 
-test("renders watchlist with full suffixes, switches symbols, toggles chart side and supports keyboard navigation", async () => {
+test("renders the local watchlist, switches symbols, toggles chart side and supports keyboard navigation", async () => {
   const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
   await enterCredentials(app);
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
 
-  expect(app.shows("id:symbol-item-XAUUSD.s")).toBe(true);
-  expect(app.shows("id:symbol-item-EURUSD.s")).toBe(true);
-  expect(app.shows("id:symbol-item-USOIL.s")).toBe(true);
+  expect(app.shows("id:symbol-item-XAUUSD")).toBe(true);
+  expect(app.shows("id:symbol-item-EURUSD")).toBe(true);
+  expect(app.shows("id:symbol-item-USOIL")).toBe(true);
   expect(app.texts()).toContain("2620.50");
   expect(app.texts()).toContain("2620.60");
   expect(app.texts()).toContain("图表口径：买侧 (Buy/Ask)");
 
   // Switch symbol and verify quote updates immediately.
-  await app.press("id:symbol-item-EURUSD.s");
+  await app.press("id:symbol-item-EURUSD");
   await app.waitFor("text:1.08512");
   expect(app.texts()).toContain("1.08524");
 
@@ -195,10 +201,10 @@ test("renders watchlist with full suffixes, switches symbols, toggles chart side
   await app.waitFor("id:order-ticket");
 });
 
-test("places a limit order on XAUUSD.s, verifies margin reservation, cancels by orderId and confirms cancelled history", async () => {
+test("places a limit order on XAUUSD, verifies margin reservation, cancels by orderId and confirms cancelled history", async () => {
   const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
   await enterCredentials(app);
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
 
   await app.press("id:type-limit-btn");
   await app.clear("id:order-qty-input");
@@ -208,7 +214,7 @@ test("places a limit order on XAUUSD.s, verifies margin reservation, cancels by 
 
   await app.press("id:submit-order-btn");
   await app.waitFor("id:order-confirm-dialog");
-  expect(app.texts()).toContain("XAUUSD.s");
+  expect(app.texts()).toContain("XAUUSD");
   expect(app.texts()).toContain("0.30 手");
   expect(app.texts()).toContain("2600.00");
 
@@ -239,7 +245,7 @@ test("places a limit order on XAUUSD.s, verifies margin reservation, cancels by 
 test("opens a market position, partially closes, checks remaining qty, then fully closes and settles balance", async () => {
   const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
   await enterCredentials(app);
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
 
   await app.press("id:lot-preset-0.30");
   await app.press("id:submit-order-btn");
@@ -276,37 +282,34 @@ test("opens a market position, partially closes, checks remaining qty, then full
   expect(app.texts()).toContain("9,997.00 USD");
 });
 
-test("handles stale quotes, close-only symbols, offline indicator, and pending_review lock/unlock cleanly", async () => {
+test("handles stale quotes, close-only symbols, offline indicator, and a lost response without blocking the next order", async () => {
   const app = await open("./tests/fixtures/EdgeStatesApp.tsx", desktop);
-  await app.waitFor("id:symbol-item-XAUUSD.s");
+  await app.waitFor("id:symbol-item-XAUUSD");
 
-  // EURUSD.s has stale quoteTime -> shows stale badge and blocks order submission.
-  await app.press("id:symbol-item-EURUSD.s");
+  // EURUSD has stale quoteTime -> shows stale badge and blocks order submission.
+  await app.press("id:symbol-item-EURUSD");
   await app.waitFor("id:stale-quote-badge");
   expect(app.texts().join(" ")).toContain("报价已过期");
   expect(app.enabled("id:submit-order-btn")).toBe(false);
 
-  // USOIL.s is close-only (enable === "1") -> shows close-only badge and blocks opening.
-  await app.press("id:symbol-item-USOIL.s");
+  // USOIL is close-only (enable === "1") -> shows close-only badge and blocks opening.
+  await app.press("id:symbol-item-USOIL");
   await app.waitFor("text:该品种只允许平仓");
   expect(app.enabled("id:submit-order-btn")).toBe(false);
 
-  // Switch back to XAUUSD.s and trigger a write timeout -> pending_review banner locks writes.
-  await app.press("id:symbol-item-XAUUSD.s");
+  // A timed-out write leaves the ticket available for the next explicit order.
+  await app.press("id:symbol-item-XAUUSD");
   await app.waitFor("text:2620.50");
   await app.press("id:submit-order-btn");
   await app.waitFor("id:order-confirm-dialog");
   await app.press("id:confirm-order-submit");
-  await app.waitFor("id:pending-review-banner");
-  expect(app.enabled("id:submit-order-btn")).toBe(false);
-
-  // User can still browse Orders while locked, then manually acknowledge review to unlock.
-  await app.press("id:pending-goto-orders");
-  await app.waitFor("id:orders-view");
-  await app.press("id:open-ack-review-btn");
-  await app.waitFor("id:ack-review-dialog");
-  await app.press("id:ack-dialog-confirm");
-  await app.waitFor("id:pending-review-banner", { state: "gone" });
+  await app.waitFor("id:order-confirm-dialog", { state: "gone" });
+  expect(app.texts().join(" ")).toContain("未收到确认");
+  expect(app.enabled("id:submit-order-btn")).toBe(true);
+  await app.press("id:submit-order-btn");
+  await app.press("id:confirm-order-submit");
+  await app.waitFor("id:order-confirm-dialog", { state: "gone" });
+  expect(app.texts().join(" ")).toContain("已成交");
 
   // Offline network state marks quote expired while keeping last quote time visible.
   await app.setNetworkState({ kind: "none" });

@@ -1,6 +1,6 @@
 import { decimal, isStale, units } from "../cfd/model";
 import type { HistoricalOrder, Instrument, Ticker } from "../cfd/model";
-import type { PendingTrade, TradeResult } from "../cfd/session";
+import type { TradeResult } from "../cfd/session";
 
 export function formatFixed(value: string | undefined, digits: number): string {
   if (value === undefined || value === "") return "--";
@@ -98,15 +98,8 @@ export function orderStatusLabel(status: HistoricalOrder["status"] | TradeResult
     case "cancelled": return "已撤销";
     case "closed": return "已平仓";
     case "reduced": return "已减仓";
-    case "pending_review": return "待核对";
-  }
-}
-
-export function pendingKindLabel(kind: PendingTrade["kind"]): string {
-  switch (kind) {
-    case "place": return "下单";
-    case "cancel": return "撤单";
-    case "close": return "平仓";
+    case "submitted": return "已提交";
+    case "unconfirmed": return "未收到确认，请查看订单和持仓";
   }
 }
 

@@ -1,6 +1,5 @@
 import { Scroll, Text, View } from "nsh";
 import type { HistoricalOrder, Instrument, Order } from "../cfd/model";
-import type { PendingTrade } from "../cfd/session";
 import { isPermissionError, orderStatusLabel } from "./format";
 
 export interface OrdersViewProps {
@@ -14,7 +13,6 @@ export interface OrdersViewProps {
   loading: () => boolean;
   openError: () => string | null;
   historyError: () => string | null;
-  pendingTrade: () => PendingTrade | null;
   tradeBusy: () => boolean;
   onSelectSymbol: (symbol: string) => void;
   onHistoryDaysChange: (days: 7 | 30) => void;
@@ -153,12 +151,12 @@ export function OrdersView(props: OrdersViewProps) {
                           testID={`cancel-order-btn-${o().orderId}`}
                           role="button"
                           accessibilityLabel={`撤销挂单 ${o().orderId}`}
-                          accessibilityState={{ disabled: props.pendingTrade() !== null || props.tradeBusy() }}
+                          accessibilityState={{ disabled: props.tradeBusy() }}
                           onPress={() => {
-                            if (!props.pendingTrade() && !props.tradeBusy()) props.onRequestCancel(o());
+                            if (!props.tradeBusy()) props.onRequestCancel(o());
                           }}
                           class="px-3 py-1.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 cursor-pointer"
-                          classList={{ "opacity-40": props.pendingTrade() !== null || props.tradeBusy() }}
+                          classList={{ "opacity-40": props.tradeBusy() }}
                         >
                           <Text class="text-xs font-semibold text-rose-500">撤单</Text>
                         </View>

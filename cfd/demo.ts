@@ -5,11 +5,11 @@ import type { Candle, CfdApi, HistoricalOrder, Instrument, Order, Position, Tick
 export type MarketData = Pick<CfdApi, "instruments" | "tickers" | "candles">;
 export function demoApi(market?: MarketData): CfdApi {
   const samples = [
-    { symbol: "XAUUSD.s", bid1: "2620.50", ask1: "2620.60", contractSize: "100", digits: "2" },
-    { symbol: "EURUSD.s", bid1: "1.08512", ask1: "1.08524", contractSize: "100000", digits: "5" },
-    { symbol: "USOIL.s", bid1: "76.54", ask1: "76.57", contractSize: "1000", digits: "2" },
+    { symbol: "XAUUSD", bid1: "2620.50", ask1: "2620.60", contractSize: "100", digits: "2" },
+    { symbol: "EURUSD", bid1: "1.08512", ask1: "1.08524", contractSize: "100000", digits: "5" },
+    { symbol: "USOIL", bid1: "76.54", ask1: "76.57", contractSize: "1000", digits: "2" },
   ];
-  const instruments: Instrument[] = samples.map(s => ({ ...s, symbolCategory: s.symbol.split(".")[0],
+  const instruments: Instrument[] = samples.map(s => ({ ...s, symbolCategory: s.symbol,
     enable: "2", minVolume: "0.01", stepVolume: "0.01", maxVolume: "100", stopLevel: "10",
     tickSize: s.digits === "5" ? "0.00001" : "0.01" }));
   const rules = new Map<string, Instrument>();
