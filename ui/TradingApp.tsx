@@ -479,7 +479,10 @@ export function TradingApp(props: TradingAppProps) {
       return;
     }
     if (state === "active" && online) {
-      void refreshActiveTab();
+      // Cancel a pending wake refresh if connectivity changes during the transition.
+      // Read tab and request signals outside this lifecycle subscription.
+      const timer = setTimeout(() => { void refreshActiveTab(); }, 0);
+      return () => clearTimeout(timer);
     }
   });
 
