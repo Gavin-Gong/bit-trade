@@ -86,6 +86,7 @@ test("restores remembered paper and live accounts after verification and honors 
   expect(next.shows("id:account-dialog")).toBe(false);
   expect(reads).toEqual(["single-account", "single-account"]);
   expect(next.requests().filter(r => r.url === infoUrl)).toHaveLength(1);
+  expect(next.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(0);
   expect(next.requests().every(r => r.method === "GET")).toBe(true);
   await next.press("id:topbar-connect-btn");
   await next.press("id:paper-trading");
@@ -98,8 +99,11 @@ test("restores remembered paper and live accounts after verification and honors 
   await live.waitFor("id:startup-indicator");
   expect(live.shows("id:app-root")).toBe(false);
   expect(live.shows("id:account-dialog")).toBe(false);
-  expect(live.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(1);
   await live.waitFor("text:实盘账户 · 已连接");
+  await live.waitFor("text:3000.00");
+  expect(live.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(0);
+  expect(live.requests().filter(r => r.url === infoUrl)).toHaveLength(1);
+  expect(live.requests().some(r => r.url === cfdUrl + "account/fund-detail")).toBe(true);
   expect(live.shows("id:startup-indicator")).toBe(false);
   expect(live.shows("id:account-dialog")).toBe(false);
   expect(writes()).toBe(0);
@@ -111,6 +115,38 @@ test("restores remembered paper and live accounts after verification and honors 
   await manual.waitFor("text:验证并连接");
   expect(manual.requests()).toHaveLength(0);
   expect(reads).toHaveLength(3);
+});
+
+test("refetches missing, expired, malformed and other-account instrument caches on startup", async () => {
+  const { modules } = fixtureKeychain();
+  const network = await marketNetwork("read_and_write");
+  const app = await open("./App.tsx", { ...desktop, modules, network });
+  await app.waitFor("text:验证并连接");
+  await app.press("id:keychain-load-btn");
+  await app.waitFor("text:已载入保存的凭证");
+  await app.press("id:connect-account-btn");
+  await app.waitFor("id:symbol-item-XAUUSD");
+  const storage = app.storage();
+  const key = `bitget.cfd.instruments.v1.${storage.lastConnection.split(":")[1]}`;
+  const entry = JSON.parse(storage[key]);
+  const beforeCache = { lastConnection: storage.lastConnection };
+  for (const invalid of [
+    beforeCache,
+    { ...beforeCache, [key + "-other"]: storage[key] },
+    { ...beforeCache, [key]: JSON.stringify({ ...entry, savedAt: Date.now() - 86_400_001 }) },
+    { ...beforeCache, [key]: "{" },
+    { ...beforeCache, [key]: JSON.stringify({ ...entry, instruments: [{ symbol: "XAUUSD" }] }) },
+  ]) {
+    const restored = await open("./App.tsx", { ...desktop, storage: invalid, modules, network });
+    await restored.waitFor("id:symbol-item-XAUUSD");
+    expect(restored.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(1);
+    expect(JSON.parse(restored.storage()[key]).instruments).toEqual(entry.instruments);
+  }
+  const rejected = await open("./App.tsx", { ...desktop, storage, modules, network: {
+    [infoUrl]: denied, [cfdUrl + "account/instruments"]: denied, [classicInfoUrl]: { body: { code: "40009" } },
+  } });
+  await rejected.waitFor("text:API 签名错误 (40009)");
+  expect(rejected.shows("id:app-root")).toBe(false);
 });
 
 test("requires setup when saved credentials fail verification or disappear", async () => {

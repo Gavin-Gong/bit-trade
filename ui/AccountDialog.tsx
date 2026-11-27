@@ -1,7 +1,6 @@
-import { createHash } from "crypto";
 import { appInfo, batch, signal, Storage, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
-import { connectAccount, forgetCredentials, loadCredentials, paperAccount, saveCredentials } from "../cfd";
+import { accountFingerprint, connectAccount, forgetCredentials, loadCredentials, paperAccount, saveCredentials } from "../cfd";
 import type { ConnectedAccount, Credentials } from "../cfd";
 import { AppLogo, LucideIcon } from "./Icons";
 
@@ -10,10 +9,6 @@ export interface AccountDialogProps {
   onSetupRequired: () => void;
   onClose?: () => void;
   onConnect: (account: ConnectedAccount, warning?: string) => void;
-}
-
-function accountFingerprint(creds: Credentials) {
-  return createHash("sha256").update(creds.apiKey).digest("hex");
 }
 
 export function AccountDialog(props: AccountDialogProps) {
@@ -49,8 +44,8 @@ export function AccountDialog(props: AccountDialogProps) {
     }
   }
 
-  async function verifySelection(creds: Credentials, preloadInstruments = false) {
-    const verified = await connectAccount(creds, { preloadInstruments });
+  async function verifySelection(creds: Credentials, restore?: "live" | "demo") {
+    const verified = await connectAccount(creds, { restore });
     return paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
   }
 
@@ -64,7 +59,7 @@ export function AccountDialog(props: AccountDialogProps) {
       if ((mode === "live" || mode === "demo") && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint)) {
         const stored = await readSavedCredentials();
         if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error("已保存的账户凭证已变更或移除，请重新连接");
-        const account = await verifySelection(stored, mode === "live");
+        const account = await verifySelection(stored, mode);
         if (account.mode !== mode) throw new Error("此账户当前仅支持模拟交易，请确认后连接");
         props.onConnect(account);
         return;

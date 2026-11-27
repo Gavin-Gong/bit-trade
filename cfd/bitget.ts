@@ -23,6 +23,9 @@ function rows<T>(value: unknown, keys: string[]): T[] {
   if (!Array.isArray(value)) throw new Error("Bitget 列表格式无效");
   return value.map(item => row<T>(item, keys));
 }
+export function parseInstruments(value: unknown) {
+  return rows<Instrument>(value, ["symbol", "enable", "digits", "minVolume", "maxVolume", "stepVolume", "tickSize", "stopLevel", "symbolCategory", "contractSize"]);
+}
 const orderKeys = ["orderId", "symbol", "orderType", "side", "qty", "price"];
 export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
   if (![credentials.apiKey, credentials.secret, credentials.passphrase].every(v => typeof v === "string" && v.length > 0)) throw new Error("请填写 API Key、Secret 和口令");
@@ -95,7 +98,7 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
       const market = permissions.includes("uta_trade");
       return { market, trade: market && (info.permType === "read-and-write" || info.permType === "read_and_write") };
     },
-    instruments: async () => rows<Instrument>(await request("account/instruments"), ["symbol", "enable", "digits", "minVolume", "maxVolume", "stepVolume", "tickSize", "stopLevel", "symbolCategory", "contractSize"]),
+    instruments: async () => parseInstruments(await request("account/instruments")),
     tickers: async symbol => rows<Ticker>(await request("market/tickers", { symbol }), ["symbol", "quoteTime", "ask1", "bid1", "highPrice", "lowPrice", "askOpenPriceChange", "bidOpenPriceChange"]),
     async candles(symbol, interval, side, endTime?: number) {
       const data = await request("market/history-candlestick", { symbol, interval, side, endTime, limit: 100 });
