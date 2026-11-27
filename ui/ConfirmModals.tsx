@@ -239,7 +239,6 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
     const pos = props.position();
     const inst = props.instrument();
     if (!pos) return null;
-    if (!inst) return "缺少该品种交易规则，请先刷新";
     const value = closeQty().trim();
     if (!value) return "请输入平仓手数";
     try {
@@ -353,6 +352,7 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
                     onPress={() => {
                       const inst = props.instrument();
                       if (inst) closeQty.set(fractionCloseQty(pos().qty, num, den, inst));
+                      else closeQty.set(decimal(units(pos().qty) * num / den));
                     }}
                     class="flex-1 py-1.5 rounded-md border border-border bg-secondary/60 hover:bg-secondary items-center cursor-pointer"
                   >

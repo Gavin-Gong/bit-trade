@@ -88,23 +88,34 @@ test("a verified trade-only write key uses live tickers when account management 
   const app = await open("./App.tsx", { ...desktop, network: {
     ...await marketNetwork("read_and_write"), [cfdUrl + "account/instruments"]: denied,
     [cfdUrl + "account/fund-detail"]: denied,
+    ["POST " + cfdUrl + "trade/place-order"]: { body: { code: "00000", data: { trxId: "fixture-trx" } } },
+    [cfdUrl + "trade/unfilled-order*"]: { body: { code: "00000", data: [{ symbol: "XAUUSD.pro", orderId: "fixture-order", trxId: "fixture-trx", orderType: "limit", side: "buy", qty: "0.01", price: "2400" }] } },
   } });
   await enterCredentials(app);
   await app.waitFor("text:实盘账户 · 已连接");
   await app.waitFor("id:symbol-item-XAUUSD.pro");
   await app.waitFor("text:3000.00");
-  expect(app.enabled("id:submit-order-btn")).toBe(false);
+  await app.press("id:type-limit-btn");
+  await app.press("id:lot-preset-0.01");
+  await app.clear("id:order-price-input");
+  await app.type("id:order-price-input", "2400");
+  expect(app.enabled("id:submit-order-btn")).toBe(true);
+  await app.press("id:submit-order-btn");
+  await app.press("id:confirm-order-submit");
+  await app.waitFor("id:order-confirm-dialog", { state: "gone" });
+  expect(app.texts().join(" ")).toContain("已挂单");
   await app.press("id:nav-tab-orders");
   await app.waitFor("id:orders-symbol-XAUUSD.pro");
   await app.press("id:nav-tab-account");
   await app.waitFor("text:读取 CFD 资金需要 UTA 账户管理只读权限 (40014)");
   expect(app.requests().some(r => r.url.includes("trade/current-positions"))).toBe(true);
   expect(app.requests().some(r => r.url.includes("market/history-candlestick"))).toBe(true);
+  await app.waitFor("text:刷新中...", { state: "gone" });
   await app.press("id:topbar-connect-btn");
   await app.press("id:use-demo-btn");
   await app.waitFor("text:模拟账户 · 模拟行情");
   await app.waitFor("id:symbol-item-XAUUSD.s");
-  expect(app.requests().every(r => r.method === "GET")).toBe(true);
+  expect(app.requests().filter(r => r.method === "POST").map(r => r.url)).toEqual([cfdUrl + "trade/place-order"]);
 });
 
 test("40014 on funds preserves live mode and identifies the missing balance permission", async () => {

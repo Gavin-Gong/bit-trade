@@ -103,6 +103,22 @@ test("market fill, partial close and final close update the selected position an
   expect((await session.history(symbol)).length).toBe(3);
 });
 
+test("only a denied live specification read delegates contract rules to the exchange", async () => {
+  const { api, journal } = fixture();
+  const venue = { ...api, instruments: async () => { throw new BitgetError("40014", "规格读取受限"); } };
+  const live = new CfdSession(venue, journal, { busy: false }, true);
+  await expect(new CfdSession(venue, journal).place(buy)).rejects.toThrow("规格读取受限");
+  await expect(live.place({ ...buy, qty: "0" })).rejects.toThrow("大于零");
+  await expect(live.place({ ...buy, orderType: "limit", price: "0" })).rejects.toThrow("价格必须大于零");
+  await expect(live.place({ ...buy, stopLoss: "3000" })).rejects.toThrow("止盈止损方向");
+  expect((await live.place(buy)).status).toBe("filled");
+  const [holding] = await live.positions();
+  await expect(live.close(holding.positionId, "0.31")).rejects.toThrow("超过持仓");
+  expect((await live.close(holding.positionId, "0.10")).status).toBe("reduced");
+  venue.instruments = async () => { throw new Error("读取超时"); };
+  await expect(live.place(buy)).rejects.toThrow("读取超时");
+});
+
 test("enforces instrument rules using exact decimals and rejects stale quotes", async () => {
   const api = demoApi(), [rule] = await api.instruments(), [ticker] = await api.tickers(symbol);
   const valid = { ...buy, takeProfit: "2621.00", stopLoss: "2620.40" };

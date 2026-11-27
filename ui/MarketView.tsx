@@ -96,7 +96,7 @@ export function MarketView(props: MarketViewProps) {
   const orderValidation = () => {
     const inst = activeInstrument();
     const quote = activeTicker();
-    if (!inst) return activeListing() ? "下单需要 UTA 账户管理读取权限以校验品种规格" : "请选择有效品种";
+    if (!activeListing()) return "请选择有效品种";
     if (!quote) return "暂无该品种报价，请刷新行情";
     if (props.pendingTrade()) return "存在待核对交易，请先完成核对";
     const draft = buildDraftOrder();
@@ -675,18 +675,17 @@ export function MarketView(props: MarketViewProps) {
             </If>
           </View>
           <View class="flex-row items-center gap-1.5">
-            <View
-              testID="qty-dec-btn"
-              role="button"
-              accessibilityLabel="减少手数"
-              onPress={() => {
-                const inst = activeInstrument();
-                if (inst) qty.set(stepDecimal(qty(), inst.stepVolume, -1, inst.minVolume, inst.maxVolume));
-              }}
-              class="w-9 h-9 rounded-md border border-input bg-secondary/60 hover:bg-secondary items-center justify-center cursor-pointer"
-            >
-              <Text class="text-sm font-bold text-foreground">−</Text>
-            </View>
+            <If when={activeInstrument()}>{inst => (
+              <View
+                testID="qty-dec-btn"
+                role="button"
+                accessibilityLabel="减少手数"
+                onPress={() => qty.set(stepDecimal(qty(), inst().stepVolume, -1, inst().minVolume, inst().maxVolume))}
+                class="w-9 h-9 rounded-md border border-input bg-secondary/60 hover:bg-secondary items-center justify-center cursor-pointer"
+              >
+                <Text class="text-sm font-bold text-foreground">−</Text>
+              </View>
+            )}</If>
             <Input
               testID="order-qty-input"
               value={qty()}
@@ -696,18 +695,17 @@ export function MarketView(props: MarketViewProps) {
               class="flex-1 h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
               style={{ fontVariant: ["tabular-nums"] }}
             />
-            <View
-              testID="qty-inc-btn"
-              role="button"
-              accessibilityLabel="增加手数"
-              onPress={() => {
-                const inst = activeInstrument();
-                if (inst) qty.set(stepDecimal(qty(), inst.stepVolume, 1, inst.minVolume, inst.maxVolume));
-              }}
-              class="w-9 h-9 rounded-md border border-input bg-secondary/60 hover:bg-secondary items-center justify-center cursor-pointer"
-            >
-              <Text class="text-sm font-bold text-foreground">+</Text>
-            </View>
+            <If when={activeInstrument()}>{inst => (
+              <View
+                testID="qty-inc-btn"
+                role="button"
+                accessibilityLabel="增加手数"
+                onPress={() => qty.set(stepDecimal(qty(), inst().stepVolume, 1, inst().minVolume, inst().maxVolume))}
+                class="w-9 h-9 rounded-md border border-input bg-secondary/60 hover:bg-secondary items-center justify-center cursor-pointer"
+              >
+                <Text class="text-sm font-bold text-foreground">+</Text>
+              </View>
+            )}</If>
           </View>
           <View class="flex-row gap-1.5">
             {LOT_PRESETS.map((preset) => (

@@ -28,7 +28,7 @@ export function createLiveSession(credentials: Credentials, api = liveApi({ ...c
       return stored === null ? null : JSON.parse(stored) as PendingTrade;
     },
     write: value => value === null ? Storage.removeItem(key) : Storage.setItem(key, JSON.stringify(value)),
-  }, gate);
+  }, gate, true);
 }
 
 export interface ConnectedAccount {
@@ -61,7 +61,7 @@ export async function connectAccount(credentials: Credentials): Promise<Connecte
       // A denial alone does not authenticate a key. A successful signed account read does.
       if (!access) await api.verifyClassicAccount();
       warning = access?.trade
-        ? "已连接实盘。读取品种规格需要 UTA 账户管理读取权限；启用后重新连接即可下单和平仓。"
+        ? "品种规格读取受限，手数步长和价格精度由 Bitget 在提交时校验。"
         : "读取 CFD 品种规格需要 UTA 账户管理读取权限，当前使用本地模拟交易。";
     }
   }

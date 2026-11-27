@@ -12,7 +12,7 @@ export interface TradeResult {
 export interface TradeJournal { read(): Promise<PendingTrade | null>; write(value: PendingTrade | null): Promise<void> }
 
 export class CfdSession {
-  constructor(private readonly api: CfdApi, private readonly journal: TradeJournal, private readonly gate = { busy: false }) {}
+  constructor(private readonly api: CfdApi, private readonly journal: TradeJournal, private readonly gate = { busy: false }, private readonly exchangeValidatesRules = false) {}
   instruments() { return this.api.instruments(); }
   tickers(symbol?: string) { return this.api.tickers(symbol); }
   candles(symbol: string, interval: Interval, side: Side) { return this.api.candles(symbol, interval, side); }
@@ -31,9 +31,15 @@ export class CfdSession {
     if (await this.pending()) throw new Error("请先核对上一笔交易");
   }
   private async instrument(symbol: string) {
-    const rule = (await this.instruments()).find(item => item.symbol === symbol);
-    if (!rule) throw new Error("账户品种不存在");
-    return rule;
+    try {
+      const rule = (await this.instruments()).find(item => item.symbol === symbol);
+      if (!rule) throw new Error("账户品种不存在");
+      return rule;
+    } catch (error) {
+      // Bitget can deny account specifications while still accepting CFD orders.
+      if (this.exchangeValidatesRules && error instanceof BitgetError && error.code === "40014") return undefined;
+      throw error;
+    }
   }
   place(input: PlaceOrder) {
     const order = { ...input };
