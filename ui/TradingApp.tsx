@@ -46,7 +46,6 @@ export interface TradingAppProps {
 }
 
 export function TradingApp(props: TradingAppProps) {
-  const pollMs = props.pollIntervalMs ?? 5000;
   const pageSize = props.historyPageSize ?? 10;
 
   const session = () => props.initialSession;
@@ -438,6 +437,7 @@ export function TradingApp(props: TradingAppProps) {
     const tab = activeTab();
     const _wakes = wakeCount();
     if (state !== "active" || !online) return;
+    const pollMs = props.pollIntervalMs ?? (tab === "market" ? 1000 : 5000);
     if (pollMs <= 0) return;
 
     const timer = setInterval(() => {

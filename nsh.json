@@ -5,7 +5,7 @@
   "build": 1,
   "icon": "assets/icon.png",
   "window": {
-    "title": "Bitget CFD",
+    "title": "Bitget",
     "defaultSize": { "width": 1280, "height": 800 },
     "minSize": { "width": 960, "height": 640 },
     "titleBar": { "style": "hidden", "height": 38 }
@@ -19,6 +19,9 @@
         { "host": "api.bitget.com", "methods": ["GET", "POST"], "pathPrefix": "/api/v3/cfd/" }
       ]
     },
-    "process": { "execute": ["/usr/bin/security"] }
+    "process": {
+      "execute": ["/usr/bin/security"],
+      "env": ["BITGET_API_KEY", "BITGET_SECRET_KEY", "BITGET_PASSPHRASE"]
+    }
   }
 }

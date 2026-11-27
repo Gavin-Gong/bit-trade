@@ -16,6 +16,7 @@ Source and tests currently live at the repository root. Keep related tests along
 
 Install the `nsh` CLI and run commands from the repository root:
 
+- `./scripts/dev.sh`: launch the native development host with Bitget credentials from the Git-ignored `.env.local` in the repository root. This shell file exports `BITGET_API_KEY`, `BITGET_SECRET_KEY`, and `BITGET_PASSPHRASE`. The account dialog prefills a complete set in development builds.
 - `nsh dev`: launch the native development host with hot reload.
 - `nsh dev --target web`: run the browser development host.
 - `nsh check`: type-check the app using the configured TypeScript settings.

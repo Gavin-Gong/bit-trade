@@ -1,6 +1,6 @@
 import { appInfo, batch, signal, Storage, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
-import { accountFingerprint, connectAccount, forgetCredentials, loadCredentials, saveCredentials } from "../cfd";
+import { accountFingerprint, connectAccount, developmentCredentials, forgetCredentials, loadCredentials, saveCredentials } from "../cfd";
 import type { ConnectedAccount, Credentials } from "../cfd";
 import { AppLogo, LucideIcon } from "./Icons";
 
@@ -12,11 +12,12 @@ export interface AccountDialogProps {
 }
 
 export function AccountDialog(props: AccountDialogProps) {
-  const apiKey = signal("");
-  const secret = signal("");
-  const passphrase = signal("");
+  const devCredentials = appInfo().development ? developmentCredentials() : null;
+  const apiKey = signal(devCredentials?.apiKey ?? "");
+  const secret = signal(devCredentials?.secret ?? "");
+  const passphrase = signal(devCredentials?.passphrase ?? "");
   let savedCredentials: Credentials | null = null;
-  const saveToKeychain = signal(true);
+  const saveToKeychain = signal(!devCredentials);
   const busy = signal(false);
   const status = signal<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
 
@@ -48,10 +49,13 @@ export function AccountDialog(props: AccountDialogProps) {
     try {
       const choice = await Storage.getItem("lastConnection");
       const [mode, fingerprint] = choice?.split(":") ?? [];
-      if (mode === "live" && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint)) {
-        const stored = await readSavedCredentials();
+      if (mode === "live" && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint) &&
+          (!devCredentials || fingerprint === accountFingerprint(devCredentials))) {
+        const stored = devCredentials ?? await readSavedCredentials();
         if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error("已保存的账户凭证已变更或移除，请重新连接");
-        props.onConnect(await connectAccount(stored, { restore: true }));
+        const account = await connectAccount(stored, { restore: true });
+        saveToKeychain.set(true);
+        props.onConnect(account);
         return;
       }
       if (choice) saveToKeychain.set(false);

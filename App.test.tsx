@@ -44,6 +44,39 @@ async function marketNetwork(permType: string) {
   };
 }
 
+test("polls all quotes every second while the market tab is active and online", async () => {
+  const app = await open("./App.tsx", { ...desktop, clock: {}, network: await marketNetwork("read_and_write") });
+  await enterCredentials(app);
+  await app.waitFor("text:3000.00");
+  const clock = app.clock!;
+  const quoteCount = () => app.requests().filter(r => r.url === cfdUrl + "market/tickers").length;
+  const initial = quoteCount();
+  for (let tick = 1; tick <= 2; tick++) {
+    await clock.runFor(1000);
+    expect(quoteCount()).toBe(initial + tick);
+  }
+
+  await app.setLifecycle("background");
+  await clock.runFor(2000);
+  expect(quoteCount()).toBe(initial + 2);
+
+  await app.setLifecycle("active");
+  await app.setNetworkState({ kind: "none" });
+  const offline = quoteCount();
+  await clock.runFor(2000);
+  expect(quoteCount()).toBe(offline);
+
+  await app.setNetworkState({ kind: "wifi" });
+  await app.press("id:nav-tab-orders");
+  const onOrders = quoteCount();
+  await clock.runFor(2000);
+  expect(quoteCount()).toBe(onOrders);
+  await app.press("id:nav-tab-market");
+  const onMarket = quoteCount();
+  await clock.runFor(1000);
+  expect(quoteCount()).toBe(onMarket + 1);
+});
+
 const denied = { body: { code: "40014" } };
 
 function fixtureKeychain(development = true) {
@@ -64,6 +97,34 @@ function fixtureKeychain(development = true) {
   };
   return { modules, reads, writes: () => writes };
 }
+
+test("prefills complete development credentials without saving them to the keychain", async () => {
+  const { modules, writes } = fixtureKeychain();
+  const env = { BITGET_API_KEY: "dev-key", BITGET_SECRET_KEY: "dev-secret", BITGET_PASSPHRASE: "dev-pass" };
+  const app = await open("./App.tsx", { ...desktop, network: await liveNetwork(),
+    modules: { ...modules, process: { ...modules.process, default: { env } } },
+  });
+  await app.waitFor("text:验证并连接");
+  expect(app.requests()).toHaveLength(0);
+  await app.press("id:connect-account-btn");
+  await app.waitFor("id:app-root");
+  expect(app.requests().filter(r => r.url === infoUrl)).toHaveLength(1);
+  expect(writes()).toBe(0);
+  expect(JSON.stringify(app.storage())).not.toContain("dev-secret");
+
+  for (const options of [
+    { development: false, env },
+    { development: true, env: { ...env, BITGET_SECRET_KEY: "" } },
+  ]) {
+    const empty = await open("./App.tsx", { ...desktop, network: await liveNetwork(), storage: { lastConnection: "live:manual" },
+      modules: { nsh: { appInfo: { development: options.development } }, process: { ...modules.process, default: { env: options.env } } },
+    });
+    await empty.waitFor("text:验证并连接");
+    await empty.press("id:connect-account-btn");
+    await empty.waitFor("text:请完整填写 API Key、Secret Key 和 Passphrase");
+    expect(empty.requests()).toHaveLength(0);
+  }
+});
 
 test("restores a remembered live account after verification and honors opting out", async () => {
   const { modules, reads, writes } = fixtureKeychain();

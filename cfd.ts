@@ -7,7 +7,7 @@ import { CfdSession } from "./cfd/session";
 export { accountFingerprint } from "./cfd/instrumentCache";
 export * from "./cfd/model";
 export * from "./cfd/session";
-export { loadCredentials, saveCredentials, forgetCredentials } from "./cfd/credentials";
+export { developmentCredentials, loadCredentials, saveCredentials, forgetCredentials } from "./cfd/credentials";
 
 // Reconnecting in the same app can overlap an earlier session's in-flight submission.
 const accountGates = new Map<string, { busy: boolean }>();

@@ -1,9 +1,14 @@
-import { platform, run, spawn } from "process";
+import process, { platform, run, spawn } from "process";
 import type { Credentials } from "./model";
 
 const security = "/usr/bin/security", service = "com.example.bittrade.bitget-cfd";
 const sharedAccount = "single-account";
 function macOS() { if (platform !== "macos") throw new Error("凭证保存需要 macOS 钥匙串"); }
+export function developmentCredentials(): Credentials | null {
+  const { BITGET_API_KEY: apiKey, BITGET_SECRET_KEY: secret, BITGET_PASSPHRASE: passphrase } = process.env;
+  return apiKey && secret && passphrase ? { apiKey, secret, passphrase } : null;
+}
+
 export async function loadCredentials(): Promise<Credentials | null> {
   macOS();
   const result = await run(security, ["find-generic-password", "-a", sharedAccount, "-s", service, "-w"]);
