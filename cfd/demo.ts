@@ -14,6 +14,7 @@ export function demoApi(market?: MarketData): CfdApi {
     { symbol: "USDJPY", bid1: "153.420", ask1: "153.435", contractSize: "100000", digits: "3" },
     { symbol: "USOIL", bid1: "76.54", ask1: "76.57", contractSize: "1000", digits: "2" },
     { symbol: "UKOIL", bid1: "79.82", ask1: "79.86", contractSize: "1000", digits: "2" },
+    { symbol: "Wheat", bid1: "550.00", ask1: "550.25", contractSize: "5000", digits: "2" },
   ];
   const instruments: Instrument[] = samples.map(s => ({ ...s, symbolCategory: s.symbol,
     enable: "2", minVolume: "0.01", stepVolume: "0.01", maxVolume: "100", stopLevel: "10",

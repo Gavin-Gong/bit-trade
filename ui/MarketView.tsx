@@ -100,13 +100,6 @@ export function MarketView(props: MarketViewProps) {
     return t !== undefined && isStale(t);
   };
 
-  const categories = () => {
-    const hasOther = props.watchlist().some(
-      (item) => categorizeSymbol(item.symbol, item.rule?.symbolCategory) === "other",
-    );
-    return hasOther ? [...SYMBOL_CATEGORIES, { id: "other" as const, label: "其他" }] : SYMBOL_CATEGORIES;
-  };
-
   const filteredWatchlist = (inPicker: boolean) => {
     const cat = inPicker ? pickerCategory() : props.selectedCategory();
     const term = inPicker ? search().trim().toLowerCase() : "";
@@ -182,7 +175,7 @@ export function MarketView(props: MarketViewProps) {
     >
       {/* Category Tabs */}
       <View role="tablist" class="flex-row items-center border-b border-border px-1">
-        <Each of={inPicker ? [{ id: "all" as const, label: "全部" }, ...categories()] : categories()} key={(c) => c.id}>
+        <Each of={inPicker ? [{ id: "all" as const, label: "全部" }, ...SYMBOL_CATEGORIES] : SYMBOL_CATEGORIES} key={(c) => c.id}>
           {(cat) => {
             const active = () => (inPicker ? pickerCategory() : props.selectedCategory()) === cat().id;
             return (
@@ -241,7 +234,11 @@ export function MarketView(props: MarketViewProps) {
                   accessibilityLabel={`选择品种 ${inst().symbol}`}
                   accessibilityState={{ selected: selected() }}
                   onPress={() => {
-                    if (inPicker) { picker.set(false); props.onSelectCategory(categorizeSymbol(inst().symbol, inst().rule?.symbolCategory)); }
+                    if (inPicker) {
+                      picker.set(false);
+                      const category = categorizeSymbol(inst().symbol, inst().rule?.symbolCategory);
+                      if (category) props.onSelectCategory(category);
+                    }
                     props.onSelectSymbol(inst().symbol);
                   }}
                   class="flex-row items-center justify-between gap-2 px-2.5 py-2 border-b border-border/40 border-l-2 cursor-pointer transition-colors"

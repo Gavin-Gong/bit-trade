@@ -304,14 +304,22 @@ test("renders categorized watchlist defaulting to metals XAU, hides brand/bid-as
   expect(initialTexts).not.toContain("卖一 Bid");
   expect(initialTexts).not.toContain("买一 Ask");
 
-  // Switch categories and verify symbols in indices, commodities, and forex.
+  const start = initialTexts.indexOf("自选");
+  expect(initialTexts.slice(start, start + 6)).toEqual(["自选", "金属", "指数", "能源", "农产品", "外汇"]);
+  expect(initialTexts).not.toContain("其他");
+  expect(initialTexts).not.toContain("大宗");
   await app.press("id:watchlist-cat-indices");
   await app.waitFor("id:symbol-item-NAS100");
   expect(app.shows("id:symbol-item-US500")).toBe(true);
 
-  await app.press("id:watchlist-cat-commodities");
+  await app.press("id:watchlist-cat-energy");
   await app.waitFor("id:symbol-item-USOIL");
   expect(app.shows("id:symbol-item-UKOIL")).toBe(true);
+  expect(app.shows("id:symbol-item-Wheat")).toBe(false);
+
+  await app.press("id:watchlist-cat-agriculture");
+  await app.waitFor("id:symbol-item-Wheat");
+  expect(app.shows("id:symbol-item-USOIL")).toBe(false);
 
   await app.press("id:watchlist-cat-forex");
   await app.waitFor("id:symbol-item-EURUSD");
@@ -493,7 +501,7 @@ test("handles stale quotes, close-only symbols, offline indicator, and a lost re
   expect(app.enabled("id:submit-order-btn")).toBe(false);
 
   // USOIL is close-only (enable === "1") -> shows close-only badge and blocks opening.
-  await app.press("id:watchlist-cat-commodities");
+  await app.press("id:watchlist-cat-energy");
   await app.waitFor("id:symbol-item-USOIL");
   await app.press("id:symbol-item-USOIL");
   await app.waitFor("text:该品种只允许平仓");

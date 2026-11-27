@@ -327,7 +327,8 @@ export function TradingApp(props: TradingAppProps) {
     if (!sym || tradeBusy()) return;
     if (syncCategory) {
       const item = instruments().find((i) => i.symbol === sym);
-      selectedCategory.set(categorizeSymbol(sym, item?.rule?.symbolCategory));
+      const category = categorizeSymbol(sym, item?.rule?.symbolCategory);
+      if (category) selectedCategory.set(category);
     }
     if (sym === selectedSymbol()) return;
     batch(() => {

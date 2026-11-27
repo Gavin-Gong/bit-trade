@@ -74,42 +74,51 @@ export function formatShortDateTime(ts: string | number | undefined): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export type SymbolCategory = "favorites" | "metals" | "indices" | "forex" | "commodities" | "other";
+export type SymbolCategory = "favorites" | "metals" | "indices" | "energy" | "agriculture" | "forex";
 
 export const SYMBOL_CATEGORIES: { id: SymbolCategory; label: string }[] = [
   { id: "favorites", label: "自选" },
   { id: "metals", label: "金属" },
   { id: "indices", label: "指数" },
+  { id: "energy", label: "能源" },
+  { id: "agriculture", label: "农产品" },
   { id: "forex", label: "外汇" },
-  { id: "commodities", label: "大宗" },
 ];
 
 const FIAT_CODES = new Set([
   "USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD",
   "CNH", "CNY", "HKD", "SGD", "SEK", "NOK", "DKK", "MXN",
   "ZAR", "TRY", "PLN", "CZK", "HUF", "ILS", "THB", "KRW",
+  "BRL", "CLP", "COP", "IDR", "INR", "TWD",
 ]);
 
-export function categorizeSymbol(symbol: string, symbolCategory?: string): SymbolCategory {
+export function categorizeSymbol(symbol: string, symbolCategory?: string): SymbolCategory | undefined {
   const base = symbol.split(".")[0].toUpperCase();
   const cat = (symbolCategory ?? "").toUpperCase();
 
   if (
-    /^(XAU|XAG|XPT|XPD|XCU|GOLD|SILVER|COPPER|PLATINUM|PALLADIUM)/.test(base) ||
+    /^(XAU|XAG|XPT|XPD|XCU|XAL|XPB|XZN|GOLD|SILVER|COPPER|PLATINUM|PALLADIUM)/.test(base) ||
     /METAL|GOLD|SILVER|XAU|XAG/.test(cat)
   ) {
     return "metals";
   }
 
   if (
-    /^(USOIL|UKOIL|USOUSD|UKOUSD|XTI|XBR|XNG|WTI|BRENT|NGAS|NATGAS|CRUDE|OIL|GAS|CORN|WHEAT|SOY|COFFEE|SUGAR|COTTON|COCOA)/.test(base) ||
-    /OIL|ENERGY|COMMODIT|GAS/.test(cat)
+    /^(USOIL|UKOIL|USOUSD|UKOUSD|XTI|XBR|XNG|WTI|BRENT|NGAS|NATGAS|CRUDE|OIL|GAS)/.test(base) ||
+    base === "NG" || /OIL|ENERG|GAS/.test(cat)
   ) {
-    return "commodities";
+    return "energy";
   }
 
   if (
-    /^(US30|US500|US100|US2000|SPX|SP500|NAS100|USTEC|NDX|DJI|DJ30|UK100|FTSE|GER40|GER30|DE40|DAX|JPN225|JP225|NI225|NIKKEI|HK50|HSI|AUS200|ASX200|FRA40|CAC40|EU50|STOXX|ESP35|CN50|CHINA50|A50|VIX|DXY)/.test(base) ||
+    /^(CORN|WHEAT|SOY|COFFEE|SUGAR|COTTON|COCOA)/.test(base) ||
+    base === "OJ" || /AGRI|SOFT/.test(cat)
+  ) {
+    return "agriculture";
+  }
+
+  if (
+    /^(US30|US500|US100|US2000|SPX|SP500|NAS100|USTEC|NDX|DJI|DJ30|UK100|FTSE|GER40|GER30|DE40|DAX|JPN225|JP225|NI225|NIKKEI|HK50|HSI|AUS200|ASX200|FRA40|CAC40|EU50|STOXX|ESP35|CN50|CHINA50|A50|VIX|DXY|EUSTX50|HSTECH|NETH25|SG20|SWI20|TWRICC)/.test(base) ||
     /INDEX|INDICES/.test(cat)
   ) {
     return "indices";
@@ -122,7 +131,7 @@ export function categorizeSymbol(symbol: string, symbolCategory?: string): Symbo
     return "forex";
   }
 
-  return "other";
+  return undefined;
 }
 
 export function pickDefaultSymbol(listings: { symbol: string; rule?: Instrument }[]): {
@@ -135,7 +144,7 @@ export function pickDefaultSymbol(listings: { symbol: string; rule?: Instrument 
   if (xau) return { category: "metals", symbol: xau.symbol };
   if (metals.length) return { category: "metals", symbol: metals[0].symbol };
   const first = listings[0];
-  return { category: categorizeSymbol(first.symbol, first.rule?.symbolCategory), symbol: first.symbol };
+  return { category: categorizeSymbol(first.symbol, first.rule?.symbolCategory) ?? "favorites", symbol: first.symbol };
 }
 
 export function symbolSubtitle(symbolOrInstrument: string | Instrument): string {
