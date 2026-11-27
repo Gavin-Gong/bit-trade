@@ -1,4 +1,4 @@
-import { batch, signal, Storage, Text, View } from "nsh";
+import { appInfo, batch, signal, Storage, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { connectAccount, forgetCredentials, loadCredentials, paperAccount, saveCredentials } from "../cfd";
 import type { ConnectedAccount, Credentials } from "../cfd";
@@ -14,6 +14,7 @@ export function AccountDialog(props: AccountDialogProps) {
   const apiKey = signal("");
   const secret = signal("");
   const passphrase = signal("");
+  let savedCredentials: Credentials | null = null;
   const saveToKeychain = signal(true);
   const paperTrading = signal(false);
   const busy = signal(false);
@@ -24,6 +25,7 @@ export function AccountDialog(props: AccountDialogProps) {
     status.set(null);
     try {
       const stored = await loadCredentials();
+      savedCredentials = stored;
       if (!stored) {
         if (!automatic) status.set({ tone: "info", text: "此账户尚未保存凭证" });
       } else {
@@ -46,7 +48,8 @@ export function AccountDialog(props: AccountDialogProps) {
     const last = await Storage.getItem("tradingMode").catch(() => null)
       ?? await Storage.getItem("lastCredentialProfile").catch(() => null);
     paperTrading.set(last === "demo" || last === "demo-from-live");
-    await handleLoadKeychain(true);
+    if (appInfo().development) busy.set(false);
+    else await handleLoadKeychain(true);
   })();
 
   async function handleForgetKeychain() {
@@ -54,6 +57,7 @@ export function AccountDialog(props: AccountDialogProps) {
     status.set(null);
     try {
       await forgetCredentials();
+      savedCredentials = null;
       apiKey.set("");
       secret.set("");
       passphrase.set("");
@@ -81,9 +85,13 @@ export function AccountDialog(props: AccountDialogProps) {
       const verified = await connectAccount(creds);
       const account = paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
       let warning: string | undefined;
-      if (saveToKeychain()) {
-        try { await saveCredentials(creds); }
-        catch { warning = "凭证未能保存到 macOS 钥匙串"; }
+      const alreadySaved = savedCredentials?.apiKey === creds.apiKey &&
+        savedCredentials.secret === creds.secret && savedCredentials.passphrase === creds.passphrase;
+      if (saveToKeychain() && !alreadySaved) {
+        try {
+          await saveCredentials(creds);
+          savedCredentials = creds;
+        } catch { warning = "凭证未能保存到 macOS 钥匙串"; }
       }
       paperTrading.set(account.mode === "demo");
       await Storage.setItem("tradingMode", account.mode).catch(() => {});

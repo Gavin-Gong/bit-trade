@@ -47,33 +47,51 @@ async function marketNetwork(permType: string) {
 const denied = { body: { code: "40014" } };
 const classicInfoUrl = "https://api.bitget.com/api/v2/spot/account/info";
 
-test("reuses the same saved key across modes and restores the paper trading choice", async () => {
+test("loads keys on demand in development, automatically in release and only rewrites changed credentials", async () => {
   const reads: string[] = [];
-  const modules = { process: { platform: "macos", run: (_command: string, args: string[]) => {
-    const slot = args[args.indexOf("-a") + 1];
-    reads.push(slot);
-    const creds = { apiKey: slot, secret: "fixture-secret", passphrase: "fixture-pass" };
-    return { code: 0, stdout: Buffer.from(JSON.stringify(creds)).toString("base64") };
-  } } };
+  let writes = 0;
+  const modules = {
+    nsh: { appInfo: { development: true } },
+    process: {
+      platform: "macos",
+      spawn: () => { writes++; return null; },
+      run: (_command: string, args: string[]) => {
+        const slot = args[args.indexOf("-a") + 1];
+        reads.push(slot);
+        const creds = { apiKey: slot, secret: "fixture-secret", passphrase: "fixture-pass" };
+        return { code: 0, stdout: Buffer.from(JSON.stringify(creds)).toString("base64") };
+      },
+    },
+  };
   const network = await marketNetwork("read_and_write");
+  async function loadSaved(app: Awaited<ReturnType<typeof open>>, previousReads: number) {
+    await app.waitFor("text:验证并连接");
+    expect(reads).toHaveLength(previousReads);
+    await app.press("id:keychain-load-btn");
+    await app.waitFor("text:已载入保存的凭证");
+  }
   const app = await open("./App.tsx", { ...desktop, network, modules });
-  await app.waitFor("text:已载入保存的凭证");
+  await loadSaved(app, 0);
   await app.press("id:paper-trading");
   await app.waitFor("text:验证并连接");
-  await app.press("id:remember-credentials");
   await app.press("id:connect-account-btn");
   await app.waitFor("text:模拟账户 · Bitget 行情");
+  expect(writes).toBe(0);
   expect(reads).toEqual(["single-account"]);
   expect(app.storage().tradingMode).toBe("demo");
   expect(JSON.stringify(app.storage())).not.toContain("fixture-secret");
   const next = await open("./App.tsx", { ...desktop, storage: app.storage(), network, modules });
-  await next.waitFor("text:已载入保存的凭证");
+  await loadSaved(next, 1);
   expect(reads).toEqual(["single-account", "single-account"]);
   expect(next.requests().length).toBe(0);
-  await next.press("id:remember-credentials");
+  await next.clear("id:input-api-secret");
+  await next.type("id:input-api-secret", "replacement-secret");
   await next.press("id:connect-account-btn");
   await next.waitFor("text:模拟账户 · Bitget 行情");
-  const legacy = await open("./App.tsx", { ...desktop, storage: { lastCredentialProfile: "demo" }, modules });
+  expect(writes).toBe(1);
+  const legacy = await open("./App.tsx", { ...desktop, storage: { lastCredentialProfile: "demo" },
+    modules: { ...modules, nsh: { appInfo: { development: false } } },
+  });
   await legacy.waitFor("text:已载入保存的凭证");
   expect(reads[reads.length - 1]).toBe("paper-account");
 });
