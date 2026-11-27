@@ -1,11 +1,12 @@
 import { batch, colorScheme, effect, Keyboard, keymap, lifecycle, network, Overlay, setColorScheme, signal, Storage, Text, View, wakeCount } from "nsh";
 import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
 import type { ToastEntry } from "nsh/base";
-import { titleBar } from "nsh/desktop";
+import type { WindowPlacement } from "nsh/desktop";
+import { currentWindow, titleBar } from "nsh/desktop";
 import type { ConnectedAccount } from "../cfd";
 import type { CfdSession, TradeResult } from "../cfd";
 import type {
-  Candle,
+  Fill,
   Funds,
   HistoricalOrder,
   Instrument,
@@ -25,6 +26,7 @@ import {
 import { categorizeSymbol, formatMoney, formatTradeSummary, pickDefaultSymbol } from "./format";
 import type { SymbolCategory } from "./format";
 import { AppLogo, LucideIcon } from "./Icons";
+import { candleHistory } from "./chartHistory";
 import { MarketView } from "./MarketView";
 import { OrdersView } from "./OrdersView";
 
@@ -61,7 +63,27 @@ export function TradingApp(props: TradingAppProps) {
   const selectedSymbol = signal<string>("");
   const selectedCategory = signal<SymbolCategory>("metals");
   const tickers = signal<Record<string, Ticker>>({});
-  const candles = signal<Candle[]>([]);
+  const chart = candleHistory((symbol, iv, end) => session().candles(symbol, iv, "buy", end));
+  const fills = signal<Fill[]>([]);
+  const fullscreen = signal(false);
+  const chartWindow = currentWindow();
+  let previousPlacement: WindowPlacement | undefined;
+  function setFullscreen(value: boolean) {
+    if (value === fullscreen()) return;
+    fullscreen.set(value);
+    if (value) {
+      previousPlacement = chartWindow.state()?.placement;
+      if (previousPlacement && previousPlacement.mode !== "fullScreen") chartWindow.setMode("fullScreen");
+    } else if (previousPlacement) {
+      const placement = previousPlacement;
+      previousPlacement = undefined;
+      if (placement.mode !== "fullScreen") chartWindow.setPlacement(placement);
+    }
+  }
+  chartWindow.on("modeChange", e => {
+    if (fullscreen() && e.mode !== "fullScreen") { previousPlacement = undefined; fullscreen.set(false); }
+  });
+  effect(() => { if (activeTab() !== "market" && fullscreen()) setFullscreen(false); });
   const interval = signal<Interval>("15m");
   const funds = signal<Funds | null>(null);
   const positions = signal<Position[]>([]);
@@ -84,8 +106,7 @@ export function TradingApp(props: TradingAppProps) {
   // Loading & error states
   const bootError = signal<string | null>(null);
   const quoteError = signal<string | null>(null);
-  const candlesLoading = signal(false);
-  const candlesError = signal<string | null>(null);
+
   const ordersLoading = signal(false);
   const openOrdersError = signal<string | null>(null);
   const historyError = signal<string | null>(null);
@@ -137,7 +158,7 @@ export function TradingApp(props: TradingAppProps) {
 
   // Monotonic guards against out-of-order async responses across symbol/session switches.
   let sessionEpoch = 0;
-  let candleSeq = 0;
+  let fillSeq = 0;
   let ordersSeq = 0;
   let quoteSeq = 0;
   let accountSeq = 0;
@@ -161,22 +182,15 @@ export function TradingApp(props: TradingAppProps) {
     }
   }
 
-  async function refreshCandles(sym = selectedSymbol(), iv = interval(), epoch = sessionEpoch) {
-    if (!sym) return;
-    const seq = ++candleSeq;
-    candlesLoading.set(true);
-    candlesError.set(null);
-    try {
-      const rows = await session().candles(sym, iv, "buy");
-      if (epoch !== sessionEpoch || seq !== candleSeq || selectedSymbol() !== sym) return;
-      candles.set(rows);
-    } catch (e) {
-      if (epoch !== sessionEpoch || seq !== candleSeq || selectedSymbol() !== sym) return;
-      candles.set([]);
-      candlesError.set(e instanceof Error ? e.message : "K 线获取失败");
-    } finally {
-      if (epoch === sessionEpoch && seq === candleSeq) candlesLoading.set(false);
-    }
+  function refreshCandles(sym = selectedSymbol(), iv = interval(), epoch = sessionEpoch) {
+    if (epoch !== sessionEpoch) return;
+    chart.select(sym, iv);
+    return chart.fetchPage();
+  }
+  async function refreshFills(sym = selectedSymbol()) {
+    const seq = ++fillSeq;
+    const list = await session().fills(sym);
+    if (seq === fillSeq && sym === selectedSymbol()) fills.set(list);
   }
 
   async function refreshAccount(epoch = sessionEpoch) {
@@ -271,14 +285,13 @@ export function TradingApp(props: TradingAppProps) {
       selectedCategory.set(firstFavorite ? "favorites" : initialPick.category);
       selectedSymbol.set(firstSym);
       tickers.set(Object.fromEntries((quotes ?? []).map(ticker => [ticker.symbol, ticker])));
-      candles.set([]);
+      fills.set([]);
       openOrders.set([]);
       historyOrders.set([]);
       historyCursors.set([undefined]);
       historyHasNext.set(false);
       bootError.set(null);
       quoteError.set(null);
-      candlesError.set(null);
       openOrdersError.set(null);
       historyError.set(null);
       fundsError.set(null);
@@ -286,7 +299,7 @@ export function TradingApp(props: TradingAppProps) {
     });
     await Promise.all([
       ...(quotes ? [] : [refreshQuotes(epoch)]),
-      refreshAccount(epoch),
+      refreshAccount(epoch), refreshFills(firstSym),
       firstSym ? refreshCandles(firstSym, interval(), epoch) : Promise.resolve(),
       firstSym ? refreshOrders(firstSym, epoch) : Promise.resolve(),
     ]);
@@ -299,7 +312,7 @@ export function TradingApp(props: TradingAppProps) {
       await Promise.all([
         refreshQuotes(epoch),
         refreshCandles(selectedSymbol(), interval(), epoch),
-        refreshAccount(epoch),
+        refreshAccount(epoch), refreshFills(),
         refreshOrders(selectedSymbol(), epoch),
       ]);
     } else if (tab === "orders") {
@@ -310,7 +323,7 @@ export function TradingApp(props: TradingAppProps) {
   }
 
   function handleSelectSymbol(sym: string, syncCategory = false) {
-    if (!sym) return;
+    if (!sym || tradeBusy()) return;
     if (syncCategory) {
       const item = instruments().find((i) => i.symbol === sym);
       selectedCategory.set(categorizeSymbol(sym, item?.rule?.symbolCategory));
@@ -318,12 +331,14 @@ export function TradingApp(props: TradingAppProps) {
     if (sym === selectedSymbol()) return;
     batch(() => {
       selectedSymbol.set(sym);
-      candles.set([]);
+      fills.set([]);
+      confirmOrder.set(null);
       openOrders.set([]);
       historyOrders.set([]);
       historyCursors.set([undefined]);
       historyHasNext.set(false);
     });
+    void refreshFills(sym);
     void refreshCandles(sym, interval());
     void refreshOrders(sym);
   }
@@ -366,7 +381,7 @@ export function TradingApp(props: TradingAppProps) {
     showNotice(result.status === "unconfirmed" ? "warn" : "ok", formatTradeSummary(result));
     await Promise.all([
       refreshAccount(),
-      refreshOrders(selectedSymbol()),
+      refreshOrders(selectedSymbol()), refreshFills(),
       refreshQuotes(),
     ]);
   }
@@ -441,7 +456,8 @@ export function TradingApp(props: TradingAppProps) {
     const timer = setInterval(() => {
       if (lifecycle() !== "active" || !network().online) return;
       if (tab === "market") {
-        void refreshQuotes();
+        void refreshQuotes().then(() => Promise.all([refreshAccount(), refreshFills()]));
+        void refreshCandles();
       } else if (tab === "orders") {
         void refreshOrders(selectedSymbol());
       } else {
@@ -506,6 +522,7 @@ export function TradingApp(props: TradingAppProps) {
       {/* Unified macOS Title Bar & Navigation Strip (traffic lights sit inline at left) */}
       <View
         class="flex-row items-center gap-2 border-b border-border bg-card/70"
+        classList={{ hidden: fullscreen() && activeTab() === "market" }}
         style={{
           height: Math.max(38, titleBar().height),
           paddingLeft: titleBar().left > 0 ? titleBar().left + 6 : 10,
@@ -664,10 +681,30 @@ export function TradingApp(props: TradingAppProps) {
                 selectedCategory={selectedCategory}
                 selectedSymbol={selectedSymbol}
                 tickers={tickers}
-                candles={candles}
+                candles={chart.rows}
+                fullscreen={fullscreen}
+                onFullscreen={setFullscreen}
+                fills={fills}
+                canProtect={session().canProtect}
+                canReadFills={session().canReadFills}
+                onNotice={(message) => showNotice("warn", message)}
+                onProtect={async draft => {
+                  if (tradeBusy()) return;
+                  tradeBusy.set(true);
+                  try {
+                    await session().protect(draft);
+                    showNotice("ok", "仓位保护已更新");
+                    await refreshAccount();
+                  } catch (e) { showNotice("error", e instanceof Error ? e.message : "仓位保护更新失败"); }
+                  finally { tradeBusy.set(false); }
+                }}
+                paging={chart.paging}
+                pageError={chart.pageError}
+                exhausted={chart.exhausted}
+                onOlder={() => { void chart.fetchPage(true); }}
                 interval={interval}
-                candlesLoading={candlesLoading}
-                candlesError={candlesError}
+                candlesLoading={chart.loading}
+                candlesError={chart.error}
                 quoteError={quoteError}
                 offline={isOffline}
                 funds={funds}

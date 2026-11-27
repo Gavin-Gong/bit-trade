@@ -1,4 +1,4 @@
-import { BitgetError, checkHistory, decimal, units, isStale } from "./model";
+import { BitgetError, checkHistory, decimal, minutes, units, isStale, validateProtection } from "./model";
 import type { Candle, CfdApi, ClosedTrade, HistoricalOrder, Instrument, Order, Position, Ticker } from "./model";
 
 // Deterministic local prices and a single USD account with illustrative 1:100 margin.
@@ -28,7 +28,7 @@ export function demoApi(market?: MarketData): CfdApi {
     const quote = quotes.get(symbol), rule = rules.get(symbol);
     if (market) {
       if (!quote || !rule) throw new Error("缺少品种规则或报价");
-      return { ...quote, ...rule };
+      return { ...rule, bid1: quote.bid1, ask1: quote.ask1 };
     }
     const sample = samples.find(s => s.symbol === symbol);
     if (!sample) throw new Error("模拟账户没有该品种");
@@ -49,6 +49,17 @@ export function demoApi(market?: MarketData): CfdApi {
     return { balance: decimal(balance), equity: decimal(equity), currency: "USD", pnl: decimal(pnl), marginUsed: decimal(used), marginFree: decimal(equity - used - reserved) };
   }
   function archive(entry: HistoricalOrder) { history.unshift({ time: Date.now(), entry }); }
+  function settle(position: Position, qty: string) {
+    const remaining = units(position.qty) - units(qty), side = position.side === "buy" ? "sell" : "buy";
+    const s = sample(position.symbol);
+    const net = profit(position, qty);
+    balance += net;
+    archive({ symbol: position.symbol, side, qty, price: side === "sell" ? s.bid1 : s.ask1, orderType: "market",
+      orderId: `O${++sequence}`, trxId: `T${sequence}`, status: "filled", cumExecQty: qty });
+    closed.unshift({ id: String(sequence), orderId: `O${sequence}`, symbol: position.symbol, qty, openPrice: position.openPrice,
+      closePrice: side === "sell" ? s.bid1 : s.ask1, time: Date.now(), netPnl: decimal(net) });
+    if (remaining === 0n) held.splice(held.indexOf(position), 1); else position.qty = decimal(remaining);
+  }
   return {
     async instruments() {
       if (!market) return instruments.map(s => ({ ...s }));
@@ -59,22 +70,44 @@ export function demoApi(market?: MarketData): CfdApi {
     async tickers(symbol) {
       if (market) {
         const list = await market.tickers(symbol);
-        for (const quote of list) quotes.set(quote.symbol, quote);
+        for (const quote of list) {
+          if (Number(quotes.get(quote.symbol)?.quoteTime) > Number(quote.quoteTime)) continue;
+          quotes.set(quote.symbol, quote);
+          if (isStale(quote)) continue;
+          for (const p of held.filter(p => p.symbol === quote.symbol)) {
+            const long = p.side === "buy", px = units(long ? quote.bid1 : quote.ask1);
+            if ((p.takeProfit && (long ? px >= units(p.takeProfit) : px <= units(p.takeProfit))) ||
+                (p.stopLoss && (long ? px <= units(p.stopLoss) : px >= units(p.stopLoss)))) settle(p, p.qty);
+          }
+        }
         return list;
       }
       return samples.filter(s => !symbol || s.symbol === symbol).map((s): Ticker => ({ ...s, quoteTime: String(Date.now()),
         bidOpenPriceChange: "0.0012", askOpenPriceChange: "0.0012", highPrice: (Number(s.bid1) * 1.004).toFixed(Number(s.digits)), lowPrice: (Number(s.bid1) * 0.996).toFixed(Number(s.digits)) }));
     },
-    async candles(symbol, interval, side) {
-      if (market) return market.candles(symbol, interval, side);
-      const s = sample(symbol), step = { "1m": 1, "15m": 15, "1h": 60, "4h": 240, "1d": 1440 }[interval] * 60_000;
-      const end = Math.floor(Date.now() / step) * step, base = Number(side === "buy" ? s.ask1 : s.bid1);
+    async candles(symbol, interval, side, endTime) {
+      if (market) return market.candles(symbol, interval, side, endTime);
+      const s = sample(symbol), step = minutes[interval] * 60_000;
+      const now = Date.now(), end = Math.floor((endTime ?? now) / step) * step, base = Number(side === "buy" ? s.ask1 : s.bid1);
       const shape = (i: number) => base * (1 + 0.001 * Math.sin(i * 0.45) + 0.0006 * Math.cos(i * 1.3));
       const format = (n: number) => n.toFixed(Number(s.digits));
-      return Array.from({ length: 72 }, (_, i): Candle => {
-        const open = shape(i), close = i === 71 ? base : shape(i + 1);
-        return [String(end - (71 - i) * step), format(open), format(Math.max(open, close) + base * 0.0003), format(Math.min(open, close) - base * 0.0002), format(close)];
+      const length = Math.max(0, Math.min(100, 1 + Math.floor((end - (now - 90 * 86400000)) / step)));
+      return Array.from({ length }, (_, i): Candle => {
+        const time = end - (length - 1 - i) * step, index = time / step;
+        const open = shape(index), close = time === Math.floor(now / step) * step ? base : shape(index + 1);
+        return [String(time), format(open), format(Math.max(open, close) + base * 0.0003), format(Math.min(open, close) - base * 0.0002), format(close)];
       });
+    },
+    fills: async symbol => history.filter(h => h.entry.symbol === symbol && h.entry.status === "filled")
+      .map(({ time, entry }) => ({ id: entry.orderId, symbol, side: entry.side, time, price: entry.price })),
+    async protect(draft) {
+      const position = held.find(p => p.positionId === draft.position.positionId);
+      if (!position) throw new Error("持仓已不存在");
+      const data = sample(position.symbol);
+      const rule = market ? rules.get(position.symbol) : instruments.find(i => i.symbol === position.symbol);
+      const quote = market ? quotes.get(position.symbol) : { ...data, quoteTime: String(Date.now()), highPrice: data.ask1, lowPrice: data.bid1, askOpenPriceChange: "0", bidOpenPriceChange: "0" };
+      validateProtection(draft, position, rule, quote);
+      position[draft.kind] = draft.price;
     },
     funds: async () => account(),
     positions: async () => held.map(p => ({ ...p, unrealizedPnl: decimal(profit(p, p.qty)), totalProfit: decimal(profit(p, p.qty)) })),
@@ -103,7 +136,7 @@ export function demoApi(market?: MarketData): CfdApi {
         order.price = input.side === "buy" ? s.ask1 : s.bid1;
         archive({ ...order, status: "filled", cumExecQty: order.qty });
         held.unshift({ symbol: input.symbol, side: input.side, qty: input.qty, openPrice: order.price,
-          positionId: `P${sequence}`, unrealizedPnl: "0", totalProfit: "0" });
+          takeProfit: input.takeProfit, stopLoss: input.stopLoss, positionId: `P${sequence}`, unrealizedPnl: "0", totalProfit: "0" });
       }
       return { trxId: order.trxId };
     },
@@ -122,15 +155,8 @@ export function demoApi(market?: MarketData): CfdApi {
         if (!fresh || isStale(fresh)) throw new BitgetError("demo_quote", "缺少有效平仓报价，请刷新行情");
         quotes.set(p.symbol, fresh);
       }
-      const remaining = units(p.qty) - units(qty), side = p.side === "buy" ? "sell" : "buy";
-      const s = sample(p.symbol);
-      const net = profit(p, qty);
-      balance += net;
-      archive({ symbol: p.symbol, side, qty, price: side === "sell" ? s.bid1 : s.ask1, orderType: "market",
-        orderId: `O${++sequence}`, trxId: `T${sequence}`, status: "filled", cumExecQty: qty });
-      closed.unshift({ id: String(sequence), orderId: `O${sequence}`, symbol: p.symbol, qty, openPrice: p.openPrice,
-        closePrice: side === "sell" ? s.bid1 : s.ask1, time: Date.now(), netPnl: decimal(net) });
-      if (remaining === 0n) held.splice(index, 1); else p.qty = decimal(remaining);
+      if (!held.includes(p) || units(qty) > units(p.qty)) throw new BitgetError("demo_position", "持仓手数已变化");
+      settle(p, qty);
       return null;
     },
   };

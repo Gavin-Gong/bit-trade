@@ -97,8 +97,8 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     },
     instruments: async () => rows<Instrument>(await request("account/instruments"), ["symbol", "enable", "digits", "minVolume", "maxVolume", "stepVolume", "tickSize", "stopLevel", "symbolCategory", "contractSize"]),
     tickers: async symbol => rows<Ticker>(await request("market/tickers", { symbol }), ["symbol", "quoteTime", "ask1", "bid1", "highPrice", "lowPrice", "askOpenPriceChange", "bidOpenPriceChange"]),
-    async candles(symbol, interval, side) {
-      const data = await request("market/history-candlestick", { symbol, interval, side, limit: 100 });
+    async candles(symbol, interval, side, endTime?: number) {
+      const data = await request("market/history-candlestick", { symbol, interval, side, endTime, limit: 100 });
       if (!Array.isArray(data) || !data.every(c => Array.isArray(c) && c.length === 5 && c.every(v => typeof v === "string"))) throw new Error("K 线响应格式无效");
       return (data as Candle[]).sort((a,b) => Number(a[0]) - Number(b[0]));
     },

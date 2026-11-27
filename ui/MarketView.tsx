@@ -1,7 +1,8 @@
 import { effect, Scroll, signal, Text, View, windowSize } from "nsh";
-import { Input, ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { isStale, validateOrder } from "../cfd/model";
-import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
+import { Dialog, Input, ResizablePanel, ResizablePanelGroup } from "nsh/base";
+import { isStale, validateOrder, validateProtection } from "../cfd/model";
+import type { Candle, Fill, Funds, Protection, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
+import { initialViewport } from "./chartHistory";
 import type { CfdSession } from "../cfd";
 import { ClosedTrades } from "./ClosedTrades";
 import { CandleChart } from "./CandleChart";
@@ -39,6 +40,17 @@ export interface MarketViewProps {
   interval: () => Interval;
   candlesLoading: () => boolean;
   candlesError: () => string | null;
+  fullscreen: () => boolean;
+  onFullscreen: (value: boolean) => void;
+  fills: () => Fill[];
+  canProtect: boolean;
+  canReadFills: boolean;
+  onProtect: (draft: Protection) => Promise<void>;
+  onNotice: (message: string) => void;
+  paging: () => boolean;
+  pageError: () => string | null;
+  exhausted: () => boolean;
+  onOlder: () => void;
   quoteError: () => string | null;
   offline: () => boolean;
   funds: () => Funds | null;
@@ -69,6 +81,13 @@ export function MarketView(props: MarketViewProps) {
   const collapsed = signal(false);
   const currentOnly = signal(false);
 
+  const viewport = signal(initialViewport);
+  const picker = signal(false), search = signal(""), pickerCategory = signal<SymbolCategory | "all">("all");
+  const protection = signal<Protection | null>(null);
+  effect(() => {
+    props.selectedSymbol(); props.interval();
+    viewport.set(initialViewport); protection.set(null);
+  });
   const isWide = () => windowSize().width >= 960;
   const activeListing = () => props.instruments().find((i) => i.symbol === props.selectedSymbol());
   const activeInstrument = () => activeListing()?.rule;
@@ -86,12 +105,11 @@ export function MarketView(props: MarketViewProps) {
     return hasOther ? [...SYMBOL_CATEGORIES, { id: "other" as const, label: "其他" }] : SYMBOL_CATEGORIES;
   };
 
-  const filteredWatchlist = () => {
-    const cat = props.selectedCategory();
-    if (cat === "favorites") return props.watchlist().filter(i => props.favorites().includes(i.symbol));
-    return props.watchlist().filter(
-      (item) => categorizeSymbol(item.symbol, item.rule?.symbolCategory) === cat,
-    );
+  const filteredWatchlist = (inPicker: boolean) => {
+    const cat = inPicker ? pickerCategory() : props.selectedCategory();
+    const term = inPicker ? search().trim().toLowerCase() : "";
+    return props.watchlist().filter(item => (cat === "all" || (cat === "favorites" && props.favorites().includes(item.symbol)) || categorizeSymbol(item.symbol, item.rule?.symbolCategory) === cat) &&
+      (!term || (item.symbol + " " + symbolSubtitle(item.rule ?? item.symbol)).toLowerCase().includes(term)));
   };
 
   // Reset limit/TP/SL inputs when switching symbols so prices never leak across instruments.
@@ -150,28 +168,32 @@ export function MarketView(props: MarketViewProps) {
   }
 
   // Left Pane: Categorized Flat Watchlist (no card framing, no bid/ask dual rows)
-  const watchlistSection = () => (
+  const watchlistSection = (inPicker = false) => (
     <View
-      testID="watchlist-panel"
+      testID={inPicker ? "picker-list" : "watchlist-panel"}
       class="bg-background"
       classList={{
         "border-r border-border": isWide(),
         "border-b border-border": !isWide(),
       }}
-      style={isWide() ? { flex: 1 } : { height: 210 }}
+      style={inPicker || isWide() ? { flex: 1 } : { height: 210 }}
     >
       {/* Category Tabs */}
       <View role="tablist" class="flex-row items-center border-b border-border px-1">
-        <Each of={categories()} key={(c) => c.id}>
+        <Each of={inPicker ? [{ id: "all" as const, label: "全部" }, ...categories()] : categories()} key={(c) => c.id}>
           {(cat) => {
-            const active = () => props.selectedCategory() === cat().id;
+            const active = () => (inPicker ? pickerCategory() : props.selectedCategory()) === cat().id;
             return (
               <View
-                testID={`watchlist-cat-${cat().id}`}
+                testID={`${inPicker ? "picker" : "watchlist"}-cat-${cat().id}`}
                 role="tab"
                 accessibilityLabel={`${cat().label}分类`}
                 accessibilityState={{ selected: active() }}
-                onPress={() => props.onSelectCategory(cat().id)}
+                onPress={() => {
+                  const category = cat().id;
+                  if (inPicker) pickerCategory.set(category);
+                  else if (category !== "all") props.onSelectCategory(category);
+                }}
                 class="flex-1 items-center py-2 border-b-2 cursor-pointer transition-colors"
                 classList={{
                   "border-primary": active(),
@@ -196,14 +218,14 @@ export function MarketView(props: MarketViewProps) {
       {/* Flat Symbol Rows */}
       <Scroll class="flex-1">
         <If
-          when={filteredWatchlist().length > 0}
+          when={filteredWatchlist(inPicker).length > 0}
           else={
             <View class="py-8 px-3 items-center">
               <Text class="text-[11px] text-muted-foreground">{props.selectedCategory() === "favorites" ? "点击品种名称旁的星标加入自选" : "该分类暂无品种"}</Text>
             </View>
           }
         >
-          <Each of={filteredWatchlist()} key={(i) => i.symbol}>
+          <Each of={filteredWatchlist(inPicker)} key={(i) => i.symbol}>
             {(inst) => {
               const selected = () => inst().symbol === props.selectedSymbol();
               const quote = () => props.tickers()[inst().symbol];
@@ -212,11 +234,14 @@ export function MarketView(props: MarketViewProps) {
               const status = () => enableLabel(inst().rule?.enable);
               return (
                 <View
-                  testID={`symbol-item-${inst().symbol}`}
+                  testID={`${inPicker ? "picker" : "symbol"}-item-${inst().symbol}`}
                   role="button"
                   accessibilityLabel={`选择品种 ${inst().symbol}`}
                   accessibilityState={{ selected: selected() }}
-                  onPress={() => props.onSelectSymbol(inst().symbol)}
+                  onPress={() => {
+                    if (inPicker) { picker.set(false); props.onSelectCategory(categorizeSymbol(inst().symbol, inst().rule?.symbolCategory)); }
+                    props.onSelectSymbol(inst().symbol);
+                  }}
                   class="flex-row items-center justify-between gap-2 px-2.5 py-2 border-b border-border/40 border-l-2 cursor-pointer transition-colors"
                   classList={{
                     "border-l-primary bg-primary/10": selected(),
@@ -278,9 +303,12 @@ export function MarketView(props: MarketViewProps) {
           <View class="flex-row items-center flex-wrap gap-3">
             {/* Symbol Identity */}
             <View class="flex-row items-center gap-1.5">
+              <View testID="chart-symbol-picker" role="button" accessibilityLabel="选择行情品种" onPress={() => { search.set(""); pickerCategory.set("all"); picker.set(true); }} class="flex-row items-center gap-1.5 cursor-pointer">
               <Text testID="active-symbol-title" class="text-sm font-bold text-foreground">
                 {props.selectedSymbol() || "未选择"}
               </Text>
+              <Text class="text-xs text-muted-foreground">▾</Text>
+              </View>
               <If when={activeListing()}>
                 <View testID="favorite-toggle" role="checkbox" accessibilityLabel="自选品种"
                   accessibilityState={{ checked: props.favorites().includes(props.selectedSymbol()) }}
@@ -297,7 +325,7 @@ export function MarketView(props: MarketViewProps) {
                   </Text>
                 )}
               </If>
-              <If when={activeInstrument()}>
+              <If when={activeInstrument()?.enable === "2" ? undefined : activeInstrument()}>
                 {(inst) => {
                   const st = () => enableLabel(inst().enable);
                   return (
@@ -402,6 +430,7 @@ export function MarketView(props: MarketViewProps) {
         </If>
       </View>
 
+      <If when={!props.canReadFills}><Text class="px-3 text-[10px] text-muted-foreground">CFD 历史订单未提供逐笔成交时间，实盘图暂缺成交标记。</Text></If>
       {/* Flush Candlestick Chart */}
       <CandleChart
         symbol={props.selectedSymbol}
@@ -411,11 +440,38 @@ export function MarketView(props: MarketViewProps) {
         interval={props.interval}
         loading={props.candlesLoading}
         error={props.candlesError}
+        viewport={viewport} setViewport={v => viewport.set(v)}
+        positions={() => props.positions().filter(p => p.symbol === props.selectedSymbol())} fills={props.fills} qty={qty} setQty={value => qty.set(value)}
+        fullscreen={props.fullscreen} onFullscreen={props.onFullscreen}
+        paging={props.paging} pageError={props.pageError} exhausted={props.exhausted} onOlder={props.onOlder}
+        snapPrice={value => {
+          const step = Number(activeInstrument()?.tickSize);
+          return (step > 0 ? Math.round(value / step) * step : value).toFixed(activeDigits());
+        }}
+        onTrade={(direction, price) => {
+          if (props.tradeBusy() || props.offline()) return;
+          const quote = activeTicker();
+          if (!quote) return props.onNotice("暂无该品种报价");
+          const order: PlaceOrder = { symbol: props.selectedSymbol(), qty: qty().trim(), side: direction, orderType: price ? "limit" : "market", ...(price ? { price } : {}) };
+          try { validateOrder(order, activeInstrument(), quote); props.onRequestOrderConfirm(order); }
+          catch (e) { props.onNotice(e instanceof Error ? e.message : "下单参数无效"); }
+        }}
+        onNotice={props.onNotice}
+        onProtection={(position, price) => {
+          if (props.tradeBusy() || props.offline()) return;
+          if (!props.canProtect) return props.onNotice("Bitget CFD 暂未开放修改已有仓位止盈止损的接口");
+          const quote = activeTicker();
+          if (!quote) return props.onNotice("暂无该品种报价");
+          const long = position.side === "buy", above = Number(price) > Number(long ? quote.bid1 : quote.ask1);
+          const draft: Protection = { position: { ...position }, price, kind: above === long ? "takeProfit" : "stopLoss" };
+          try { validateProtection(draft, symbolPositions().find(p => p.positionId === position.positionId), activeInstrument(), quote); protection.set(draft); }
+          catch (e) { props.onNotice(e instanceof Error ? e.message : "仓位保护参数无效"); }
+        }}
         onIntervalChange={props.onIntervalChange}
         onRetry={props.onRetryCandles}
       />
 
-      <View class="border-t border-border bg-background">
+      <View class="border-t border-border bg-background" classList={{ hidden: props.fullscreen() }}>
         <View class="flex-row items-center justify-between flex-wrap px-2 border-b border-border/60">
           <View role="tablist" class="flex-row items-center gap-2">
             {([["positions", "持仓"], ["orders", "当前挂单"], ["closed", "已平仓"]] as const).map(([id, label]) => (
@@ -876,21 +932,36 @@ export function MarketView(props: MarketViewProps) {
   );
 
   return (
-    <If
-      when={isWide()}
-      else={
-        <Scroll class="flex-1">
-          {watchlistSection()}
-          {centerSection()}
-          {ticketSection()}
-        </Scroll>
-      }
-    >
-      <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], e.sizes[2])} handleAccessibilityLabel="调整行情面板宽度" handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+    <View class="flex-1 min-h-0">
+      <If when={props.fullscreen()} else={
+        <If when={isWide()} else={<Scroll class="flex-1">{watchlistSection()}{centerSection()}{ticketSection()}</Scroll>}>
+          <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], e.sizes[2])} handleAccessibilityLabel="调整行情面板宽度" handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
         <ResizablePanel size={props.widths().list} minSize={174} maxSize={420} fixed>{watchlistSection()}</ResizablePanel>
         <ResizablePanel minSize={390}>{centerSection()}</ResizablePanel>
         <ResizablePanel size={props.widths().ticket} minSize={218} maxSize={420} fixed>{ticketSection()}</ResizablePanel>
       </ResizablePanelGroup>
-    </If>
+        </If>
+      }>{centerSection()}</If>
+      <Dialog testID="chart-picker-dialog" open={picker()} closeOnEscape closeOnBackdropPress onOpenChange={e => picker.set(e.open)}
+        class="w-[440px] max-w-[92%] h-[380px] max-h-[85%] rounded-xl border border-border bg-card p-3 gap-2" backdropClass="bg-black/50" style={{ margin: "auto" }}>
+        <View class="flex-row items-center justify-between"><Text class="text-sm font-bold text-foreground">选择品种</Text>
+          <View role="button" accessibilityLabel="关闭行情列表" onPress={() => picker.set(false)}><Text class="text-sm text-muted-foreground">关闭</Text></View>
+        </View>
+        <Input testID="picker-search" placeholder="搜索代码或名称" value={search()} onChange={e => search.set(e.value)} class="h-8 rounded border border-input px-2 text-xs text-foreground" />
+        {watchlistSection(true)}
+      </Dialog>
+      <Dialog testID="protection-dialog" open={!!protection()} closeOnEscape={!props.tradeBusy()} closeOnBackdropPress={!props.tradeBusy()}
+        onOpenChange={e => { if (!e.open && !props.tradeBusy()) protection.set(null); }}
+        class="w-[340px] max-w-[92%] rounded-xl border border-border bg-card p-4 gap-3" backdropClass="bg-black/50" style={{ margin: "auto" }}>
+        <If when={protection()}>{d => <View class="gap-3">
+          <Text class="text-sm font-bold text-foreground">确认{d().kind === "takeProfit" ? "止盈" : "止损"} · {d().price}</Text>
+          <Text class="text-xs text-foreground">{d().position.symbol} · {d().position.side === "buy" ? "多" : "空"} {d().position.qty} 手 · {d().position.positionId}</Text>
+          <View class="flex-row justify-end gap-3">
+            <View role="button" onPress={() => { if (!props.tradeBusy()) protection.set(null); }}><Text class="text-xs text-muted-foreground">取消</Text></View>
+            <View testID="confirm-protection" role="button" onPress={() => { if (!props.tradeBusy()) { const draft = d(); protection.set(null); void props.onProtect(draft); } }}><Text class="text-xs font-bold text-primary">确认提交</Text></View>
+          </View>
+        </View>}</If>
+      </Dialog>
+    </View>
   );
 }

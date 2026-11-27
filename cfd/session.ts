@@ -1,5 +1,5 @@
-import { BitgetError, decimal, units, validateClose, validateOrder } from "./model";
-import type { CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, Side } from "./model";
+import { BitgetError, decimal, minutes, units, validateClose, validateOrder, validateProtection } from "./model";
+import type { Candle, CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, Protection, Side } from "./model";
 
 export interface TradeResult {
   status: "unconfirmed" | "submitted" | "open" | "filled" | "partially_filled" | "cancelled" | "closed" | "reduced";
@@ -10,7 +10,39 @@ export class CfdSession {
   constructor(private readonly api: CfdApi, private readonly gate = { busy: false }, private readonly exchangeValidatesRules = false) {}
   instruments() { return this.api.instruments(); }
   tickers(symbol?: string) { return this.api.tickers(symbol); }
-  candles(symbol: string, interval: Interval, side: Side) { return this.api.candles(symbol, interval, side); }
+  async candles(symbol: string, interval: Interval, side: Side, endTime?: number) {
+    if (interval !== "5m" && interval !== "30m") return this.api.candles(symbol, interval, side, endTime);
+    const native = interval === "5m" ? "1m" : "15m";
+    const rows = await this.api.candles(symbol, native, side, endTime);
+    const sorted = [...new Map(rows.map(row => [Number(row[0]), row])).values()].sort((a, b) => Number(a[0]) - Number(b[0]));
+    const width = minutes[interval] * 60000;
+    const groups: Candle[] = [];
+    for (const row of sorted) {
+      const time = Math.floor(Number(row[0]) / width) * width;
+      // An arbitrary page boundary can cut through the oldest bucket. The next request refetches it.
+      if (rows.length >= 100 && time < Number(sorted[0][0])) continue;
+      const last = groups[groups.length - 1];
+      if (last?.[0] !== String(time)) groups.push([String(time), row[1], row[2], row[3], row[4]]);
+      else {
+        if (Number(row[2]) > Number(last[2])) last[2] = row[2];
+        if (Number(row[3]) < Number(last[3])) last[3] = row[3];
+        last[4] = row[4];
+      }
+    }
+    return groups;
+  }
+  get canProtect() { return !!this.api.protect; }
+  get canReadFills() { return !!this.api.fills; }
+  fills(symbol: string) { return this.api.fills?.(symbol) ?? Promise.resolve([]); }
+  protect(draft: Protection) {
+    return this.exclusive(async () => {
+      if (!this.api.protect) throw new Error("Bitget CFD 暂未开放持仓保护修改接口");
+      const { position } = draft;
+      const [rule, quotes, positions] = await Promise.all([this.instrument(position.symbol), this.tickers(position.symbol), this.positions()]);
+      validateProtection(draft, positions.find(p => p.positionId === position.positionId), rule, quotes.find(q => q.symbol === position.symbol));
+      await this.api.protect(draft);
+    });
+  }
   funds() { return this.api.funds(); }
   orders(symbol: string) { return this.api.orders(symbol); }
   history(symbol: string, query?: HistoryQuery) { return this.api.history(symbol, query); }
