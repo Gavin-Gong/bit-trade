@@ -1,9 +1,8 @@
 import { Canvas, colorScheme, effect, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
-import { minutes } from "../cfd/model";
 import { moveViewport, visibleRange } from "./chartHistory";
 import type { Viewport } from "./chartHistory";
-import type { Candle, Fill, Instrument, Interval, Position, Side, Ticker } from "../cfd/model";
+import type { Candle, Instrument, Interval, Position, Side, Ticker } from "../cfd/model";
 import { formatFixed, formatShortDateTime } from "./format";
 import { LucideIcon } from "./Icons";
 
@@ -16,7 +15,6 @@ export interface CandleChartProps {
   viewport: () => Viewport;
   setViewport: (v: Viewport) => void;
   positions: () => Position[];
-  fills: () => Fill[];
   qty: () => string;
   setQty: (value: string) => void;
   fullscreen: () => boolean;
@@ -26,8 +24,6 @@ export interface CandleChartProps {
   exhausted: () => boolean;
   onOlder: () => void;
   onTrade: (side: Side, price?: string) => void;
-  onNotice: (message: string) => void;
-  onProtection: (position: Position, price: string) => void;
   snapPrice: (value: number) => string;
   loading: () => boolean;
   error: () => string | null;
@@ -43,13 +39,12 @@ export function CandleChart(props: CandleChartProps) {
   const chartWidth = signal(0);
 
   const height = signal(0), selectedPrice = signal<string | undefined>(undefined);
-  const preview = signal<number | null>(null);
   const plotWidth = () => Math.max(1, chartWidth() - 80);
-  let drag: { x: number; y: number; first: Viewport; moved: boolean; ambiguous: boolean; position?: Position } | undefined;
+  let drag: { x: number; y: number; first: Viewport; moved: boolean } | undefined;
   effect(() => {
     props.symbol(); props.interval();
     drag = undefined;
-    selectedPrice.set(undefined); hoveredIndex.set(null); hoverPos.set(null); preview.set(null);
+    selectedPrice.set(undefined); hoveredIndex.set(null); hoverPos.set(null);
   });
   const visible = () => {
     const rows = props.candles(), { start, count } = visibleRange(rows, props.viewport());
@@ -83,32 +78,14 @@ export function CandleChart(props: CandleChartProps) {
   }
   function begin(x: number, y: number) {
     if (x < 8 || x > chartWidth() - 72 || y < 12 || y > height() - 22) return;
-    const price = priceAt(y), tolerance = Math.abs(priceAt(y + 6) - price);
-    const matches = props.positions().filter(p => Math.abs(Number(p.openPrice) - price) <= tolerance)
-      .sort((a, b) => Math.abs(Number(a.openPrice) - price) - Math.abs(Number(b.openPrice) - price));
     const v = props.viewport(), rows = props.candles();
-    drag = { x, y, moved: false, position: matches[0], ambiguous: matches.length > 1, first: { ...v, first: rows[visibleRange(rows, v).start]?.[0] ?? null } };
+    drag = { x, y, moved: false, first: { ...v, first: rows[visibleRange(rows, v).start]?.[0] ?? null } };
   }
   function move(x: number, y: number) {
     if (!drag || (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 4)) return;
-    if (!drag.moved && Math.abs(x - drag.x) > Math.abs(y - drag.y)) { drag.position = undefined; drag.ambiguous = false; }
     drag.moved = true;
-    if (drag.position) preview.set(y);
-    else {
-      const shift = (drag.x - x) * visibleRange(props.candles(), drag.first).count / plotWidth();
-      updateViewport(moveViewport(props.candles(), drag.first, shift), shift < 0);
-    }
-  }
-  function finish(x: number, y: number) {
-    if (!drag) return;
-    move(x, y);
-    const gesture = drag;
-    drag = undefined; preview.set(null);
-    if (x < 8 || x > chartWidth() - 72 || y < 12 || y > height() - 22) return;
-    const price = props.snapPrice(priceAt(y));
-    if (gesture.moved && gesture.ambiguous) props.onNotice("多笔仓位线重叠，请拖动带仓位编号的标签");
-    else if (gesture.moved && gesture.position) props.onProtection(gesture.position, price);
-
+    const shift = (drag.x - x) * visibleRange(props.candles(), drag.first).count / plotWidth();
+    updateViewport(moveViewport(props.candles(), drag.first, shift), shift < 0);
   }
   const digits = () => Number(props.instrument()?.digits ?? "2");
   const activeCandle = () => {
@@ -254,8 +231,8 @@ export function CandleChart(props: CandleChartProps) {
                 }}
                 onTouchStart={e => begin(e.locationX, e.locationY)}
                 onTouchMove={e => move(e.locationX, e.locationY)}
-                onTouchEnd={e => finish(e.locationX, e.locationY)}
-                onTouchCancel={() => { drag = undefined; preview.set(null); }}
+                onTouchEnd={e => { move(e.locationX, e.locationY); drag = undefined; }}
+                onTouchCancel={() => { drag = undefined; }}
                 onWheel={e => {
                   const delta = e.delta.y * (e.deltaMode === "lines" ? 22 : 1);
                   if (!delta || drag) return;
@@ -418,21 +395,6 @@ export function CandleChart(props: CandleChartProps) {
                       cx.fillText(label + " " + price, padLeft + 3, py - 2);
                     }
                   }
-                  const duration = minutes[props.interval()] * 60000;
-                  for (const fill of props.fills()) {
-                    const i = list.findIndex(c => fill.time >= Number(c[0]) && fill.time < Number(c[0]) + duration);
-                    if (i < 0) continue;
-                    const x = padLeft + (i + 0.5) * stepX, y = yFor(Number(fill.price));
-                    const buy = fill.side === "buy", offset = buy ? 8 : -8;
-                    cx.fillStyle = buy ? bullColor : bearColor;
-                    cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x - 5, y + offset); cx.lineTo(x + 5, y + offset); cx.closePath(); cx.fill();
-                  }
-                  const guide = preview();
-                  if (guide !== null) {
-                    cx.strokeStyle = cx.fillStyle = axisColor;
-                    cx.beginPath(); cx.moveTo(padLeft, guide); cx.lineTo(w - padRight, guide); cx.stroke();
-                    cx.fillText(props.snapPrice(priceAt(guide)), w - padRight + 4, guide);
-                  }
                   // Crosshair guide lines
                   const hp = hoverPos();
                   if (hp && hIdx !== null && hp.y >= padTop && hp.y <= padTop + plotH) {
@@ -471,26 +433,13 @@ export function CandleChart(props: CandleChartProps) {
           )}
         </If>
         <Each of={positionLabels()} key={l => l.position.positionId}>
-          {label => {
-            let startPageY = 0, lineY = 0, held: Position | undefined;
-            return <View testID={"chart-position-" + label().position.positionId}
-              accessibilityLabel={"拖动设置仓位保护 " + label().position.positionId}
-              tooltip="上下拖动以设置该仓位的止盈或止损"
-              class="absolute left-2 h-[18px] px-1 rounded bg-card border border-border justify-center cursor-pointer"
-              style={{ top: label().top }}
-              onTouchStart={e => { startPageY = e.pageY; lineY = label().y; held = { ...label().position }; }}
-              onTouchMove={e => { if (held) preview.set(lineY + e.pageY - startPageY); }}
-              onTouchEnd={e => {
-                const position = held, dy = e.pageY - startPageY, y = lineY + dy;
-                held = undefined; preview.set(null);
-                if (position && Math.abs(dy) >= 4 && y >= 12 && y <= height() - 22) props.onProtection(position, props.snapPrice(priceAt(y)));
-              }}
-              onTouchCancel={() => { held = undefined; preview.set(null); }}>
+          {label => <View testID={"chart-position-" + label().position.positionId}
+              class="absolute left-2 h-[18px] px-1 rounded bg-card border border-border justify-center"
+              style={{ top: label().top }}>
               <Text class="text-[10px] font-semibold" classList={{ "text-emerald-500": Number(label().position.unrealizedPnl) >= 0, "text-rose-500": Number(label().position.unrealizedPnl) < 0 }}>
                 {label().position.positionId} · {label().position.side === "buy" ? "多" : "空"} {label().position.qty} · {label().position.unrealizedPnl} USD
               </Text>
-            </View>;
-          }}
+            </View>}
         </Each>
       </View>
     </View>

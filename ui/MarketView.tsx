@@ -1,7 +1,7 @@
 import { effect, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Dialog, Input, ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { isStale, validateOrder, validateProtection } from "../cfd/model";
-import type { Candle, Fill, Funds, Protection, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
+import { isStale, validateOrder } from "../cfd/model";
+import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
 import { initialViewport } from "./chartHistory";
 import type { CfdSession } from "../cfd";
 import { ClosedTrades } from "./ClosedTrades";
@@ -44,10 +44,6 @@ export interface MarketViewProps {
   candlesError: () => string | null;
   fullscreen: () => boolean;
   onFullscreen: (value: boolean) => void;
-  fills: () => Fill[];
-  canProtect: boolean;
-  canReadFills: boolean;
-  onProtect: (draft: Protection) => Promise<void>;
   onNotice: (message: string) => void;
   paging: () => boolean;
   pageError: () => string | null;
@@ -85,10 +81,9 @@ export function MarketView(props: MarketViewProps) {
 
   const viewport = signal(initialViewport);
   const picker = signal(false), search = signal(""), pickerCategory = signal<SymbolCategory | "all">("all");
-  const protection = signal<Protection | null>(null);
   effect(() => {
     props.selectedSymbol(); props.interval();
-    viewport.set(initialViewport); protection.set(null);
+    viewport.set(initialViewport);
   });
   const isWide = () => windowSize().width >= 960;
   const activeListing = () => props.instruments().find((i) => i.symbol === props.selectedSymbol());
@@ -428,7 +423,7 @@ export function MarketView(props: MarketViewProps) {
         </If>
       </View>
 
-      <If when={!props.canReadFills}><Text class="px-3 text-[10px] text-muted-foreground">CFD 历史订单未提供逐笔成交时间，实盘图暂缺成交标记。</Text></If>
+      <Text class="px-3 text-[10px] text-muted-foreground">CFD 历史订单未提供逐笔成交时间，实盘图暂缺成交标记。</Text>
       {/* Flush Candlestick Chart */}
       <CandleChart
         symbol={props.selectedSymbol}
@@ -439,7 +434,7 @@ export function MarketView(props: MarketViewProps) {
         loading={props.candlesLoading}
         error={props.candlesError}
         viewport={viewport} setViewport={v => viewport.set(v)}
-        positions={() => props.positions().filter(p => p.symbol === props.selectedSymbol())} fills={props.fills} qty={qty} setQty={value => qty.set(value)}
+        positions={() => props.positions().filter(p => p.symbol === props.selectedSymbol())} qty={qty} setQty={value => qty.set(value)}
         fullscreen={props.fullscreen} onFullscreen={props.onFullscreen}
         paging={props.paging} pageError={props.pageError} exhausted={props.exhausted} onOlder={props.onOlder}
         snapPrice={value => {
@@ -453,17 +448,6 @@ export function MarketView(props: MarketViewProps) {
           const order: PlaceOrder = { symbol: props.selectedSymbol(), qty: qty().trim(), side: direction, orderType: price ? "limit" : "market", ...(price ? { price } : {}) };
           try { validateOrder(order, activeInstrument(), quote); props.onRequestOrderConfirm(order); }
           catch (e) { props.onNotice(e instanceof Error ? e.message : "下单参数无效"); }
-        }}
-        onNotice={props.onNotice}
-        onProtection={(position, price) => {
-          if (props.tradeBusy() || props.offline()) return;
-          if (!props.canProtect) return props.onNotice("Bitget CFD 暂未开放修改已有仓位止盈止损的接口");
-          const quote = activeTicker();
-          if (!quote) return props.onNotice("暂无该品种报价");
-          const long = position.side === "buy", above = Number(price) > Number(long ? quote.bid1 : quote.ask1);
-          const draft: Protection = { position: { ...position }, price, kind: above === long ? "takeProfit" : "stopLoss" };
-          try { validateProtection(draft, symbolPositions().find(p => p.positionId === position.positionId), activeInstrument(), quote); protection.set(draft); }
-          catch (e) { props.onNotice(e instanceof Error ? e.message : "仓位保护参数无效"); }
         }}
         onIntervalChange={props.onIntervalChange}
         onRetry={props.onRetryCandles}
@@ -964,18 +948,6 @@ export function MarketView(props: MarketViewProps) {
         </View>
         <Input testID="picker-search" placeholder="搜索代码或名称" value={search()} onChange={e => search.set(e.value)} class="h-8 rounded border border-input px-2 text-xs text-foreground" />
         {watchlistSection(true)}
-      </Dialog>
-      <Dialog testID="protection-dialog" open={!!protection()} closeOnEscape={!props.tradeBusy()} closeOnBackdropPress={!props.tradeBusy()}
-        onOpenChange={e => { if (!e.open && !props.tradeBusy()) protection.set(null); }}
-        class="w-[340px] max-w-[92%] rounded-xl border border-border bg-card p-4 gap-3" backdropClass="bg-black/50" style={{ margin: "auto" }}>
-        <If when={protection()}>{d => <View class="gap-3">
-          <Text class="text-sm font-bold text-foreground">确认{d().kind === "takeProfit" ? "止盈" : "止损"} · {d().price}</Text>
-          <Text class="text-xs text-foreground">{d().position.symbol} · {d().position.side === "buy" ? "多" : "空"} {d().position.qty} 手 · {d().position.positionId}</Text>
-          <View class="flex-row justify-end gap-3">
-            <View role="button" onPress={() => { if (!props.tradeBusy()) protection.set(null); }}><Text class="text-xs text-muted-foreground">取消</Text></View>
-            <View testID="confirm-protection" role="button" onPress={() => { if (!props.tradeBusy()) { const draft = d(); protection.set(null); void props.onProtect(draft); } }}><Text class="text-xs font-bold text-primary">确认提交</Text></View>
-          </View>
-        </View>}</If>
       </Dialog>
     </View>
   );

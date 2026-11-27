@@ -1,9 +1,8 @@
 import { expect, open, test } from "nsh/test";
-import { createDemoSession } from "./cfd";
 import { liveApi, signature } from "./cfd/bitget";
-import { demoApi } from "./cfd/demo";
+import { holding, pendingOrder, venueFixture } from "./tests/fixtures/venue";
 import { BitgetError, checkHistory, validateOrder } from "./cfd/model";
-import type { PlaceOrder, HistoricalOrder } from "./cfd/model";
+import type { PlaceOrder } from "./cfd/model";
 import { CfdSession } from "./cfd/session";
 import { createHash } from "crypto";
 
@@ -11,7 +10,7 @@ const symbol = "XAUUSD";
 const buy: PlaceOrder = { symbol, side: "buy", orderType: "market", qty: "0.30" };
 const credentials = { apiKey: "fixture-key", secret: "fixture-secret", passphrase: "fixture-pass" };
 function fixture() {
-  const api = demoApi();
+  const api = venueFixture();
   return { api, session: new CfdSession(api) };
 }
 
@@ -90,7 +89,7 @@ test("preserves suffixes, sends documented keys, sorts candles and coalesces fun
     if (init!.body) bodies.push(JSON.parse(String(init!.body)));
     let data: unknown = null;
     if (path.includes("history-candlestick")) data = [["200", "2", "3", "1", "2"], ["100", "2", "3", "1", "2"]];
-    if (path.includes("fund-detail")) data = await demoApi().funds();
+    if (path.includes("fund-detail")) data = await venueFixture().funds();
     if (path.includes("place-order")) data = { trxId: "12345678901234567890" };
     if (path.includes("history-order")) data = { list: [] };
     return new Response(JSON.stringify({ code: "00000", data }));
@@ -107,53 +106,23 @@ test("preserves suffixes, sends documented keys, sorts candles and coalesces fun
   expect(paths[paths.length - 1]).toContain("cursor=019");
 });
 
-test("limit order is visible, reserves margin and cancels by exchange order ID", async () => {
-  const session = createDemoSession();
-  const initial = await session.funds();
-  const result = await session.place({ ...buy, orderType: "limit", price: "2600.00" });
-  expect(result.status).toBe("open");
-  expect((await session.orders(symbol))[0].trxId).toBe(result.trxId);
-  expect((await session.funds()).marginFree).toBe("9220");
-  expect((await session.cancel(symbol, result.orderId!)).status).toBe("cancelled");
-  expect(await session.orders(symbol)).toEqual([]);
-  expect((await session.history(symbol))[0].status).toBe("cancelled");
-  expect(await session.funds()).toEqual(initial);
-});
-
-test("market fill, partial close and final close update the selected position and USD account", async () => {
-  const { session } = fixture();
-  expect((await session.place(buy)).status).toBe("filled");
-  const id = (await session.positions())[0].positionId;
-  expect((await session.funds()).pnl).toBe("-3");
-  expect((await session.close(id, "0.10")).remainingQty).toBe("0.2");
-  expect((await session.positions())[0].qty).toBe("0.2");
-  await expect(session.close(id, "0.21")).rejects.toThrow("超过持仓");
-  expect((await session.close(id, "0.20")).status).toBe("closed");
-  expect(await session.positions()).toEqual([]);
-  expect((await session.funds()).balance).toBe("9997");
-  expect((await session.history(symbol)).length).toBe(3);
-  const { trades } = await session.closedTrades(0, Date.now());
-  expect(trades.map(t => [t.orderId, t.netPnl])).toEqual([["O1003", "-2"], ["O1002", "-1"]]);
-});
-
 test("only a denied live specification read delegates contract rules to the exchange", async () => {
   const { api } = fixture();
   const venue = { ...api, instruments: async () => { throw new BitgetError("40014", "规格读取受限"); } };
-  const live = new CfdSession(venue, { busy: false }, true);
-  await expect(new CfdSession(venue).place(buy)).rejects.toThrow("规格读取受限");
+  const live = new CfdSession(venue);
+  venue.positions = async () => [holding];
   await expect(live.place({ ...buy, qty: "0" })).rejects.toThrow("大于零");
   await expect(live.place({ ...buy, orderType: "limit", price: "0" })).rejects.toThrow("价格必须大于零");
   await expect(live.place({ ...buy, stopLoss: "3000" })).rejects.toThrow("止盈止损方向");
-  expect((await live.place(buy)).status).toBe("filled");
-  const [holding] = await live.positions();
+  expect((await live.place(buy)).status).toBe("submitted");
   await expect(live.close(holding.positionId, "0.31")).rejects.toThrow("超过持仓");
-  expect((await live.close(holding.positionId, "0.10")).status).toBe("reduced");
+  expect((await live.close(holding.positionId, "0.10")).status).toBe("submitted");
   venue.instruments = async () => { throw new Error("读取超时"); };
   await expect(live.place(buy)).rejects.toThrow("读取超时");
 });
 
 test("enforces instrument rules using exact decimals and rejects stale quotes", async () => {
-  const api = demoApi(), [rule] = await api.instruments(), [ticker] = await api.tickers(symbol);
+  const api = venueFixture(), [rule] = await api.instruments(), [ticker] = await api.tickers(symbol);
   const valid = { ...buy, takeProfit: "2621.00", stopLoss: "2620.40" };
   validateOrder(valid, rule, ticker);
   expect(() => validateOrder({ ...valid, qty: "0.3000000000000000001" }, rule, ticker)).toThrow("步长");
@@ -176,30 +145,28 @@ test("a lost response permits a new submission after the in-flight request ends"
   expect((await first).status).toBe("unconfirmed");
   expect(writes).toBe(1);
   api.place = place;
-  expect((await session.place(buy)).status).toBe("filled");
-  expect((await session.history(symbol)).length).toBe(2);
+  expect((await session.place(buy)).status).toBe("submitted");
 });
 
 test("reports submission on a read outage and recognizes a subsequent partial execution", async () => {
   const { session, api } = fixture();
-  const history = api.history;
   api.history = async () => { throw new Error("offline"); };
   expect(await session.place(buy)).toEqual({ status: "submitted", symbol, trxId: "T1001" });
-  api.history = async s => (await history(s)).map((o): HistoricalOrder => ({ ...o, status: "partially_filled", cumExecQty: "0.10" }));
+  api.history = async () => [{ ...pendingOrder, status: "partially_filled", cumExecQty: "0.10" }];
   expect((await session.place(buy)).status).toBe("partially_filled");
 });
 
 test("reports the actual fill when cancellation loses the race", async () => {
   const { api, session } = fixture();
-  const placed = await session.place({ ...buy, orderType: "limit", price: "2600" });
+  api.orders = async s => s === symbol ? [pendingOrder] : [];
   const [order] = await session.orders(symbol);
-  await expect(session.cancel("EURUSD.s", placed.orderId!)).rejects.toThrow("当前品种");
+  await expect(session.cancel("EURUSD.s", pendingOrder.orderId)).rejects.toThrow("当前品种");
   api.cancel = async () => {
     api.orders = async () => [];
     api.history = async () => [{ ...order, status: "filled", cumExecQty: order.qty }];
     throw new BitgetError("order_gone", "挂单已不存在", true);
   };
-  expect((await session.cancel(symbol, placed.orderId!)).status).toBe("filled");
+  expect((await session.cancel(symbol, pendingOrder.orderId)).status).toBe("filled");
 });
 
 test("distinguishes rejected requests from unconfirmed writes", async () => {
@@ -217,10 +184,10 @@ test("distinguishes rejected requests from unconfirmed writes", async () => {
 
 test("a legacy review record cannot block a new submission after restart", async () => {
   const base = "https://api.bitget.com/api/v3/cfd/";
-  const demo = demoApi();
+  const api = venueFixture();
   const network = {
-    [base + "account/instruments"]: { body: { code: "00000", data: await demo.instruments() } },
-    [base + "market/tickers?symbol=XAUUSD"]: { body: { code: "00000", data: await demo.tickers(symbol) } },
+    [base + "account/instruments"]: { body: { code: "00000", data: await api.instruments() } },
+    [base + "market/tickers?symbol=XAUUSD"]: { body: { code: "00000", data: await api.tickers(symbol) } },
     ["POST " + base + "trade/place-order"]: { error: "connection lost" },
   };
   const entry = "./tests/fixtures/LiveSession.tsx";
@@ -239,21 +206,24 @@ test("a legacy review record cannot block a new submission after restart", async
 
 test("an unconfirmed cancellation leaves the open order available to cancel again", async () => {
   const { session, api } = fixture();
-  const placed = await session.place({ ...buy, orderType: "limit", price: "2600" });
-  const cancel = api.cancel;
+  api.orders = async s => s === symbol ? [pendingOrder] : [];
   api.cancel = async () => { throw new Error("connection lost"); };
-  expect((await session.cancel(symbol, placed.orderId!)).status).toBe("unconfirmed");
-  api.cancel = cancel;
-  expect((await session.cancel(symbol, placed.orderId!)).status).toBe("cancelled");
+  expect((await session.cancel(symbol, pendingOrder.orderId)).status).toBe("unconfirmed");
+  api.cancel = async () => {
+    api.history = async () => [{ ...pendingOrder, status: "cancelled", cumExecQty: "0" }];
+    return null;
+  };
+  expect((await session.cancel(symbol, pendingOrder.orderId)).status).toBe("cancelled");
 });
 
 test("an unconfirmed close allows another close at the current held quantity", async () => {
   const { session, api } = fixture();
-  await session.place(buy);
-  const position = (await session.positions())[0];
-  const close = api.close;
+  api.positions = async () => [holding];
   api.close = async () => { throw new BitgetError("25001", "timeout", true); };
-  expect((await session.close(position.positionId, "0.10")).status).toBe("unconfirmed");
-  api.close = close;
-  expect((await session.close(position.positionId, "0.10")).remainingQty).toBe("0.2");
+  expect((await session.close(holding.positionId, "0.10")).status).toBe("unconfirmed");
+  api.close = async () => {
+    api.positions = async () => [{ ...holding, qty: "0.20" }];
+    return null;
+  };
+  expect((await session.close(holding.positionId, "0.10")).remainingQty).toBe("0.2");
 });

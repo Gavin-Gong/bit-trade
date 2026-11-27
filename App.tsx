@@ -20,8 +20,8 @@ function App() {
   return (
     <View class="flex-1 bg-background">
       <Each of={account() ? [account()!] : []}>
-        {(current) => <TradingApp initialSession={current().session} initialMode={current().mode}
-          market={current().market} quoteWatchlist={current().quoteWatchlist} initialInstruments={current().initialInstruments} warning={warning()} onSettings={() => settings.set(true)} />}
+        {(current) => <TradingApp initialSession={current().session}
+          quoteWatchlist={current().quoteWatchlist} initialInstruments={current().initialInstruments} warning={warning()} onSettings={() => settings.set(true)} />}
       </Each>
       <If when={!account() && !settings()}>
         <StartupIndicator />

@@ -36,15 +36,11 @@ export interface ClosedTrade {
   netPnl: string; time: number;
 }
 export interface ClosedTradePage { trades: ClosedTrade[]; nextCursor?: string }
-export interface Fill { id: string; symbol: string; side: Side; time: number; price: string }
-export interface Protection { position: Position; kind: "takeProfit" | "stopLoss"; price: string }
 export interface HistoryQuery { limit?: number; pageNo?: number; cursor?: string; startTime?: number; endTime?: number }
 export interface CfdApi {
   instruments(): Promise<Instrument[]>;
   tickers(symbol?: string): Promise<Ticker[]>;
   candles(symbol: string, interval: NativeInterval, side: Side, endTime?: number): Promise<Candle[]>;
-  fills?(symbol: string): Promise<Fill[]>;
-  protect?(draft: Protection): Promise<void>;
   funds(): Promise<Funds>;
   positions(): Promise<Position[]>;
   orders(symbol: string): Promise<Order[]>;
@@ -125,16 +121,6 @@ function validatePrices(order: Pick<PlaceOrder, "orderType" | "side" | "price" |
     if (gap <= 0n || gap < distance) throw new Error("止盈止损方向或最小距离无效");
   }
 }
-export function validateProtection(draft: Protection, held: Position | undefined, rule: Instrument | undefined, quote: Ticker | undefined) {
-  const previous = draft.position;
-  if (!held || held.positionId !== previous.positionId || held.symbol !== previous.symbol || held.side !== previous.side ||
-      units(held.qty) !== units(previous.qty) || units(held.openPrice) !== units(previous.openPrice) ||
-      previous.takeProfit !== held.takeProfit || previous.stopLoss !== held.stopLoss) throw new Error("持仓已变化，请重新拖动仓位线");
-  if (!rule || rule.symbol !== held.symbol || !["1", "2"].includes(rule.enable)) throw new Error("缺少可用的品种规则");
-  if (!quote || quote.symbol !== held.symbol || isStale(quote)) throw new Error("缺少有效报价");
-  validatePrices({ side: held.side, orderType: "market", [draft.kind]: draft.price }, rule, quote);
-}
-
 export function checkHistory(query: HistoryQuery, now: number) {
   const { limit = 10, pageNo = 1, cursor, startTime, endTime } = query;
   if (!Number.isInteger(limit) || limit < 1 || limit > 50 || !Number.isInteger(pageNo) || pageNo < 1 || (pageNo > 1 && !cursor)) throw new Error("历史订单分页参数无效");

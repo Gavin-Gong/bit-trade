@@ -1,11 +1,11 @@
 import { mount } from "nsh";
-import { demoApi } from "../../cfd/demo";
+import { venueFixture } from "./venue";
 import { BitgetError } from "../../cfd/model";
 import { CfdSession } from "../../cfd/session";
 import { TradingApp } from "../../ui/TradingApp";
 
 function EdgeStatesApp() {
-  const base = demoApi();
+  const base = venueFixture();
   let shouldTimeoutNextPlace = true;
 
   const api = {
@@ -39,7 +39,7 @@ function EdgeStatesApp() {
 
   const session = new CfdSession(api);
 
-  return <TradingApp initialSession={session} initialMode="demo" pollIntervalMs={0} />;
+  return <TradingApp initialSession={session} pollIntervalMs={0} />;
 }
 
 mount(EdgeStatesApp);

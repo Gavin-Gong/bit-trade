@@ -1,5 +1,5 @@
-import { BitgetError, decimal, minutes, units, validateClose, validateOrder, validateProtection } from "./model";
-import type { Candle, CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, Protection, Side } from "./model";
+import { BitgetError, decimal, minutes, units, validateClose, validateOrder } from "./model";
+import type { Candle, CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, Side } from "./model";
 
 export interface TradeResult {
   status: "unconfirmed" | "submitted" | "open" | "filled" | "partially_filled" | "cancelled" | "closed" | "reduced";
@@ -7,7 +7,7 @@ export interface TradeResult {
 }
 
 export class CfdSession {
-  constructor(private readonly api: CfdApi, private readonly gate = { busy: false }, private readonly exchangeValidatesRules = false) {}
+  constructor(private readonly api: CfdApi, private readonly gate = { busy: false }) {}
   instruments() { return this.api.instruments(); }
   tickers(symbol?: string) { return this.api.tickers(symbol); }
   async candles(symbol: string, interval: Interval, side: Side, endTime?: number) {
@@ -31,18 +31,6 @@ export class CfdSession {
     }
     return groups;
   }
-  get canProtect() { return !!this.api.protect; }
-  get canReadFills() { return !!this.api.fills; }
-  fills(symbol: string) { return this.api.fills?.(symbol) ?? Promise.resolve([]); }
-  protect(draft: Protection) {
-    return this.exclusive(async () => {
-      if (!this.api.protect) throw new Error("Bitget CFD 暂未开放持仓保护修改接口");
-      const { position } = draft;
-      const [rule, quotes, positions] = await Promise.all([this.instrument(position.symbol), this.tickers(position.symbol), this.positions()]);
-      validateProtection(draft, positions.find(p => p.positionId === position.positionId), rule, quotes.find(q => q.symbol === position.symbol));
-      await this.api.protect(draft);
-    });
-  }
   funds() { return this.api.funds(); }
   orders(symbol: string) { return this.api.orders(symbol); }
   history(symbol: string, query?: HistoryQuery) { return this.api.history(symbol, query); }
@@ -61,7 +49,7 @@ export class CfdSession {
       return rule;
     } catch (error) {
       // Bitget can deny account specifications while still accepting CFD orders.
-      if (this.exchangeValidatesRules && error instanceof BitgetError && error.code === "40014") return undefined;
+      if (error instanceof BitgetError && error.code === "40014") return undefined;
       throw error;
     }
   }

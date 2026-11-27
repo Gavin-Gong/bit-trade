@@ -1,6 +1,8 @@
 import { expect, open, test } from "nsh/test";
 
-import { enterCredentials, paperNetwork } from "./connect";
+import { enterCredentials, liveNetwork } from "./connect";
+
+import { holding, pendingOrder } from "./fixtures/venue";
 
 const outDir = ".nsh/macos-shots";
 
@@ -15,7 +17,10 @@ async function snap(app: Awaited<ReturnType<typeof open>>, name: string) {
 
 test("verifies macOS UI layout, modals, dark/light themes and edge states", async () => {
   const app = await open("../App.tsx", {
-    network: paperNetwork,
+    network: { ...await liveNetwork(),
+      "https://api.bitget.com/api/v3/cfd/trade/unfilled-order*": { body: { code: "00000", data: [pendingOrder] } },
+      "https://api.bitget.com/api/v3/cfd/trade/current-positions": { body: { code: "00000", data: [holding] } },
+    },
     width: 1280,
     height: 820,
     platform: "macos",
@@ -41,43 +46,26 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   await app.wait(150);
   await snap(app, "02-order-confirm-dialog.png");
 
-  // Submit limit order and open a market position so Orders and Account are both populated
-  await app.press("id:confirm-order-submit");
-  await app.waitFor("id:order-confirm-dialog", { state: "gone" });
-  await app.waitFor("id:status-notice");
-  await app.wait(150);
-  await snap(app, "02b-market-toast-dark.png");
+  await app.keyboard.press("escape");
 
-  await app.press("id:type-market-btn");
-  await app.clear("id:order-tp-input");
-  await app.clear("id:order-sl-input");
-  await app.press("id:submit-order-btn");
-  await app.waitFor("id:order-confirm-dialog");
-  await app.press("id:confirm-order-submit");
-  await app.waitFor("id:order-confirm-dialog", { state: "gone" });
-  await app.wait(150);
-
-  // 3. Orders View (active open order O1001 & filled history O1002)
   await app.press("id:nav-tab-orders");
-  await app.waitFor("id:open-order-row-O1001");
+  await app.waitFor("id:open-order-row-order-1");
   await app.wait(150);
   await snap(app, "03-orders-open-and-history.png");
 
   // 4. Account & Positions View + Partial Close Modal
   await app.press("id:nav-tab-account");
-  await app.waitFor("id:position-row-P1002");
+  await app.waitFor("id:position-row-position-1");
   await app.wait(150);
   await snap(app, "04-account-and-positions.png");
 
-  await app.press("id:close-position-btn-P1002");
+  await app.press("id:close-position-btn-position-1");
   await app.waitFor("id:close-position-dialog");
   await app.clear("id:close-qty-input");
   await app.type("id:close-qty-input", "0.10");
   await app.wait(150);
   await snap(app, "05-partial-close-dialog.png");
-  await app.press("id:close-dialog-confirm");
-  await app.waitFor("id:close-position-dialog", { state: "gone" });
-  await app.waitFor("text:0.2 手");
+  await app.keyboard.press("escape");
 
   // 5. Light Mode Market View + Account Connection Dialog
   await app.press("id:nav-tab-market");

@@ -1,6 +1,6 @@
 import { appInfo, batch, signal, Storage, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
-import { accountFingerprint, connectAccount, forgetCredentials, loadCredentials, paperAccount, saveCredentials } from "../cfd";
+import { accountFingerprint, connectAccount, forgetCredentials, loadCredentials, saveCredentials } from "../cfd";
 import type { ConnectedAccount, Credentials } from "../cfd";
 import { AppLogo, LucideIcon } from "./Icons";
 
@@ -17,7 +17,6 @@ export function AccountDialog(props: AccountDialogProps) {
   const passphrase = signal("");
   let savedCredentials: Credentials | null = null;
   const saveToKeychain = signal(true);
-  const paperTrading = signal(false);
   const busy = signal(false);
   const status = signal<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
 
@@ -44,24 +43,15 @@ export function AccountDialog(props: AccountDialogProps) {
     }
   }
 
-  async function verifySelection(creds: Credentials, restore?: "live" | "demo") {
-    const verified = await connectAccount(creds, { restore });
-    return paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
-  }
-
   async function restoreConnection() {
     busy.set(true);
     try {
       const choice = await Storage.getItem("lastConnection");
       const [mode, fingerprint] = choice?.split(":") ?? [];
-      const last = mode ?? await Storage.getItem("tradingMode") ?? await Storage.getItem("lastCredentialProfile");
-      paperTrading.set(last === "demo" || last === "demo-from-live");
-      if ((mode === "live" || mode === "demo") && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint)) {
+      if (mode === "live" && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint)) {
         const stored = await readSavedCredentials();
         if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error("已保存的账户凭证已变更或移除，请重新连接");
-        const account = await verifySelection(stored, mode);
-        if (account.mode !== mode) throw new Error("此账户当前仅支持模拟交易，请确认后连接");
-        props.onConnect(account);
+        props.onConnect(await connectAccount(stored, { restore: true }));
         return;
       }
       if (choice) saveToKeychain.set(false);
@@ -81,7 +71,7 @@ export function AccountDialog(props: AccountDialogProps) {
     busy.set(true);
     status.set(null);
     try {
-      await Storage.setItem("lastConnection", `${paperTrading() ? "demo" : "live"}:manual`);
+      await Storage.setItem("lastConnection", "live:manual");
       await forgetCredentials();
       savedCredentials = null;
       apiKey.set("");
@@ -108,7 +98,7 @@ export function AccountDialog(props: AccountDialogProps) {
     busy.set(true);
     status.set(null);
     try {
-      const account = await verifySelection(creds);
+      const account = await connectAccount(creds);
       let warning: string | undefined;
       const alreadySaved = savedCredentials?.apiKey === creds.apiKey &&
         savedCredentials.secret === creds.secret && savedCredentials.passphrase === creds.passphrase;
@@ -118,9 +108,8 @@ export function AccountDialog(props: AccountDialogProps) {
           savedCredentials = creds;
         } catch { warning = "凭证未能保存到 macOS 钥匙串"; }
       }
-      paperTrading.set(account.mode === "demo");
       const resume = saveToKeychain() && !warning ? accountFingerprint(creds) : "manual";
-      await Storage.setItem("lastConnection", `${account.mode}:${resume}`);
+      await Storage.setItem("lastConnection", `live:${resume}`);
       props.onConnect(account, warning);
     } catch (e) {
       status.set({ tone: "error", text: e instanceof Error ? e.message : "连接 Bitget 失败" });
@@ -149,7 +138,7 @@ export function AccountDialog(props: AccountDialogProps) {
           <View class="gap-0.5 flex-1">
             <Text class="text-sm font-semibold text-foreground">账户连接</Text>
             <Text class="text-[11px] text-muted-foreground">
-              实盘需要 UTA 交易读写权限。模拟账户使用本地资金。
+              实盘需要 UTA 交易读写权限。
             </Text>
           </View>
         </View>
@@ -283,13 +272,6 @@ export function AccountDialog(props: AccountDialogProps) {
       </If>
 
       <View class="flex-row items-center justify-end gap-2 pt-2 border-t border-border">
-        <View testID="paper-trading" role="checkbox" accessibilityLabel="模拟交易" accessibilityState={{ checked: paperTrading(), disabled: busy() }}
-          onPress={() => { if (!busy()) paperTrading.update(v => !v); }} class="flex-row items-center gap-1.5 mr-auto cursor-pointer">
-          <View class="w-3.5 h-3.5 rounded border items-center justify-center" classList={{ "bg-primary border-primary": paperTrading(), "border-input": !paperTrading() }}>
-            <If when={paperTrading()}><LucideIcon name="check" size={10} tone="primary-foreground" strokeWidth={3} /></If>
-          </View>
-          <Text class="text-xs text-foreground">模拟交易</Text>
-        </View>
         <View
           testID="connect-account-btn"
           role="button"

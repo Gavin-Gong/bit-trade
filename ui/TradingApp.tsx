@@ -3,10 +3,8 @@ import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
 import type { ToastEntry } from "nsh/base";
 import type { WindowPlacement } from "nsh/desktop";
 import { currentWindow, titleBar } from "nsh/desktop";
-import type { ConnectedAccount } from "../cfd";
 import type { CfdSession, TradeResult } from "../cfd";
 import type {
-  Fill,
   Funds,
   HistoricalOrder,
   Instrument,
@@ -39,8 +37,6 @@ interface ToastPayload {
 
 export interface TradingAppProps {
   initialSession: CfdSession;
-  initialMode: "demo" | "live";
-  market?: ConnectedAccount["market"];
   initialInstruments?: Instrument[];
   quoteWatchlist?: boolean;
   onSettings?: () => void;
@@ -54,7 +50,6 @@ export function TradingApp(props: TradingAppProps) {
   const pageSize = props.historyPageSize ?? 10;
 
   const session = () => props.initialSession;
-  const mode = () => props.initialMode;
   function openSettings() { if (!tradeBusy()) props.onSettings?.(); }
   const activeTab = signal<AppTab>("market");
 
@@ -64,7 +59,6 @@ export function TradingApp(props: TradingAppProps) {
   const selectedCategory = signal<SymbolCategory>("metals");
   const tickers = signal<Record<string, Ticker>>({});
   const chart = candleHistory((symbol, iv, end) => session().candles(symbol, iv, "buy", end));
-  const fills = signal<Fill[]>([]);
   const fullscreen = signal(false);
   const chartWindow = currentWindow();
   let previousPlacement: WindowPlacement | undefined;
@@ -159,7 +153,6 @@ export function TradingApp(props: TradingAppProps) {
 
   // Monotonic guards against out-of-order async responses across symbol/session switches.
   let sessionEpoch = 0;
-  let fillSeq = 0;
   let ordersSeq = 0;
   let quoteSeq = 0;
   let accountSeq = 0;
@@ -187,11 +180,6 @@ export function TradingApp(props: TradingAppProps) {
     if (epoch !== sessionEpoch) return;
     chart.select(sym, iv);
     return chart.fetchPage();
-  }
-  async function refreshFills(sym = selectedSymbol()) {
-    const seq = ++fillSeq;
-    const list = await session().fills(sym);
-    if (seq === fillSeq && sym === selectedSymbol()) fills.set(list);
   }
 
   async function refreshAccount(epoch = sessionEpoch) {
@@ -286,7 +274,6 @@ export function TradingApp(props: TradingAppProps) {
       selectedCategory.set(firstFavorite ? "favorites" : initialPick.category);
       selectedSymbol.set(firstSym);
       tickers.set(Object.fromEntries((quotes ?? []).map(ticker => [ticker.symbol, ticker])));
-      fills.set([]);
       openOrders.set([]);
       historyOrders.set([]);
       historyCursors.set([undefined]);
@@ -300,7 +287,7 @@ export function TradingApp(props: TradingAppProps) {
     });
     await Promise.all([
       ...(quotes ? [] : [refreshQuotes(epoch)]),
-      refreshAccount(epoch), refreshFills(firstSym),
+      refreshAccount(epoch),
       firstSym ? refreshCandles(firstSym, interval(), epoch) : Promise.resolve(),
       firstSym ? refreshOrders(firstSym, epoch) : Promise.resolve(),
     ]);
@@ -313,7 +300,7 @@ export function TradingApp(props: TradingAppProps) {
       await Promise.all([
         refreshQuotes(epoch),
         refreshCandles(selectedSymbol(), interval(), epoch),
-        refreshAccount(epoch), refreshFills(),
+        refreshAccount(epoch),
         refreshOrders(selectedSymbol(), epoch),
       ]);
     } else if (tab === "orders") {
@@ -333,14 +320,12 @@ export function TradingApp(props: TradingAppProps) {
     if (sym === selectedSymbol()) return;
     batch(() => {
       selectedSymbol.set(sym);
-      fills.set([]);
       confirmOrder.set(null);
       openOrders.set([]);
       historyOrders.set([]);
       historyCursors.set([undefined]);
       historyHasNext.set(false);
     });
-    void refreshFills(sym);
     void refreshCandles(sym, interval());
     void refreshOrders(sym);
   }
@@ -383,7 +368,7 @@ export function TradingApp(props: TradingAppProps) {
     showNotice(result.status === "unconfirmed" ? "warn" : "ok", formatTradeSummary(result));
     await Promise.all([
       refreshAccount(),
-      refreshOrders(selectedSymbol()), refreshFills(),
+      refreshOrders(selectedSymbol()),
       refreshQuotes(),
     ]);
   }
@@ -458,7 +443,7 @@ export function TradingApp(props: TradingAppProps) {
     const timer = setInterval(() => {
       if (lifecycle() !== "active" || !network().online) return;
       if (tab === "market") {
-        void refreshQuotes().then(() => Promise.all([refreshAccount(), refreshFills()]));
+        void refreshQuotes().then(() => refreshAccount());
         void refreshCandles();
       } else if (tab === "orders") {
         void refreshOrders(selectedSymbol());
@@ -542,28 +527,10 @@ export function TradingApp(props: TradingAppProps) {
             tooltip="点击切换账户或管理 API 凭证 (⌘K)"
             accessibilityLabel="账户连接设置"
             onPress={openSettings}
-            class="flex-row items-center gap-1.5 px-2 py-0.5 rounded-full border cursor-pointer"
-            classList={{
-              "bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/15": mode() === "demo",
-              "bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/15": mode() === "live",
-            }}
+            class="flex-row items-center gap-1.5 px-2 py-0.5 rounded-full border cursor-pointer bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/15"
           >
-            <View
-              class="w-1.5 h-1.5 rounded-full"
-              classList={{
-                "bg-amber-500": mode() === "demo",
-                "bg-emerald-500": mode() === "live",
-              }}
-            />
-            <Text
-              class="text-[11px] font-medium"
-              classList={{
-                "text-amber-500": mode() === "demo",
-                "text-emerald-500": mode() === "live",
-              }}
-            >
-              {mode() === "demo" ? (props.market === "bitget" ? "模拟账户 · Bitget 行情" : "模拟账户 · 模拟行情") : "实盘账户 · 已连接"}
-            </Text>
+            <View class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <Text class="text-[11px] font-medium text-emerald-500">实盘账户 · 已连接</Text>
           </Button>
 
           <View role="tablist" class="flex-row items-center gap-0.5 rounded-md bg-secondary/70 p-0.5">
@@ -691,20 +658,7 @@ export function TradingApp(props: TradingAppProps) {
                 candles={chart.rows}
                 fullscreen={fullscreen}
                 onFullscreen={setFullscreen}
-                fills={fills}
-                canProtect={session().canProtect}
-                canReadFills={session().canReadFills}
                 onNotice={(message) => showNotice("warn", message)}
-                onProtect={async draft => {
-                  if (tradeBusy()) return;
-                  tradeBusy.set(true);
-                  try {
-                    await session().protect(draft);
-                    showNotice("ok", "仓位保护已更新");
-                    await refreshAccount();
-                  } catch (e) { showNotice("error", e instanceof Error ? e.message : "仓位保护更新失败"); }
-                  finally { tradeBusy.set(false); }
-                }}
                 paging={chart.paging}
                 pageError={chart.pageError}
                 exhausted={chart.exhausted}

@@ -1,20 +1,12 @@
-import { Storage } from "nsh";
 import { platform, run, spawn } from "process";
 import type { Credentials } from "./model";
 
 const security = "/usr/bin/security", service = "com.example.bittrade.bitget-cfd";
 const sharedAccount = "single-account";
-const legacyPaperAccount = "paper-account";
 function macOS() { if (platform !== "macos") throw new Error("凭证保存需要 macOS 钥匙串"); }
 export async function loadCredentials(): Promise<Credentials | null> {
   macOS();
-  const legacy = await Storage.getItem("lastCredentialProfile");
-  if (legacy === "demo") return await readAccount(legacyPaperAccount) ?? await readAccount(sharedAccount);
-  return await readAccount(sharedAccount) ?? await readAccount(legacyPaperAccount);
-}
-
-async function readAccount(account: string): Promise<Credentials | null> {
-  const result = await run(security, ["find-generic-password", "-a", account, "-s", service, "-w"]);
+  const result = await run(security, ["find-generic-password", "-a", sharedAccount, "-s", service, "-w"]);
   if (result.code === 44) return null;
   if (result.code !== 0) throw new Error("读取钥匙串失败");
   try {
@@ -39,13 +31,9 @@ export async function saveCredentials(credentials: Credentials) {
       child.end();
     });
   } finally { child.dispose(); }
-  await Storage.removeItem("lastCredentialProfile");
 }
 export async function forgetCredentials() {
   macOS();
-  for (const account of [sharedAccount, legacyPaperAccount]) {
-    const result = await run(security, ["delete-generic-password", "-a", account, "-s", service]);
-    if (result.code !== 0 && result.code !== 44) throw new Error("移除钥匙串凭证失败");
-  }
-  await Storage.removeItem("lastCredentialProfile");
+  const result = await run(security, ["delete-generic-password", "-a", sharedAccount, "-s", service]);
+  if (result.code !== 0 && result.code !== 44) throw new Error("移除钥匙串凭证失败");
 }

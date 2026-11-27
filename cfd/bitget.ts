@@ -83,10 +83,6 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     try { return await promise; } finally { reads.delete(path); }
   }
   return {
-    async verifyClassicAccount() {
-      const info = record(await request("/api/v2/spot/account/info"));
-      if (typeof info.userId !== "string" || !info.userId.trim()) throw new Error("Bitget 未返回经典账户 UID，无法验证凭证");
-    },
     async access() {
       const info = record(await request("/api/v3/account/info"));
       const permissions = info.permissions;
@@ -133,6 +129,5 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     async close(positionId, qty) { await request("trade/close-positions", {}, { positionId, qty }); return null; },
   } satisfies CfdApi & {
     access(): Promise<{ market: boolean; trade: boolean }>;
-    verifyClassicAccount(): Promise<void>;
   };
 }
