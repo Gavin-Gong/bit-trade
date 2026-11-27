@@ -177,26 +177,43 @@ test("a trading key opens the live account by default and can switch to paper wi
   expect(app.requests().filter(r => r.method === "POST").length).toBe(0);
 });
 
-test("renders the local watchlist, switches symbols, toggles chart side and supports keyboard navigation", async () => {
+test("renders categorized watchlist defaulting to metals XAU, hides brand/bid-ask/side toggles and supports keyboard navigation", async () => {
   const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
   await enterCredentials(app);
   await app.waitFor("id:symbol-item-XAUUSD");
 
+  // Default category is metals with XAUUSD selected; brand/slogan/logo & chart side toggles are hidden.
   expect(app.shows("id:symbol-item-XAUUSD")).toBe(true);
-  expect(app.shows("id:symbol-item-EURUSD")).toBe(true);
-  expect(app.shows("id:symbol-item-USOIL")).toBe(true);
-  expect(app.texts()).toContain("2620.50");
-  expect(app.texts()).toContain("2620.60");
-  expect(app.texts()).toContain("图表口径：买侧 (Buy/Ask)");
+  expect(app.shows("id:symbol-item-XAGUSD")).toBe(true);
+  expect(app.shows("id:symbol-item-EURUSD")).toBe(false);
+  expect(app.shows("id:symbol-item-USOIL")).toBe(false);
+  expect(app.shows("id:chart-side-badge")).toBe(false);
+  expect(app.shows("id:candle-side-buy")).toBe(false);
+  expect(app.shows("id:candle-side-sell")).toBe(false);
+  const initialTexts = app.texts();
+  expect(initialTexts).toContain("2620.50");
+  expect(initialTexts).toContain("2620.60");
+  expect(initialTexts).not.toContain("Bitget CFD");
+  expect(initialTexts).not.toContain("单账户桌面交易终端");
+  expect(initialTexts).not.toContain("卖一 Bid");
+  expect(initialTexts).not.toContain("买一 Ask");
 
-  // Switch symbol and verify quote updates immediately.
+  // Switch categories and verify symbols in indices, commodities, and forex.
+  await app.press("id:watchlist-cat-indices");
+  await app.waitFor("id:symbol-item-NAS100");
+  expect(app.shows("id:symbol-item-US500")).toBe(true);
+
+  await app.press("id:watchlist-cat-commodities");
+  await app.waitFor("id:symbol-item-USOIL");
+  expect(app.shows("id:symbol-item-UKOIL")).toBe(true);
+
+  await app.press("id:watchlist-cat-forex");
+  await app.waitFor("id:symbol-item-EURUSD");
   await app.press("id:symbol-item-EURUSD");
   await app.waitFor("text:1.08512");
   expect(app.texts()).toContain("1.08524");
 
-  // Switch K-line side to sell and interval to 1h.
-  await app.press("id:candle-side-sell");
-  await app.waitFor("text:图表口径：卖侧 (Sell/Bid)");
+  // Switch K-line interval to 1h.
   await app.press("id:interval-1h");
 
   // Keyboard shortcuts across the 3 primary tabs and account dialog.
@@ -304,17 +321,23 @@ test("handles stale quotes, close-only symbols, offline indicator, and a lost re
   await app.waitFor("id:symbol-item-XAUUSD");
 
   // EURUSD has stale quoteTime -> shows stale badge and blocks order submission.
+  await app.press("id:watchlist-cat-forex");
+  await app.waitFor("id:symbol-item-EURUSD");
   await app.press("id:symbol-item-EURUSD");
   await app.waitFor("id:stale-quote-badge");
   expect(app.texts().join(" ")).toContain("报价已过期");
   expect(app.enabled("id:submit-order-btn")).toBe(false);
 
   // USOIL is close-only (enable === "1") -> shows close-only badge and blocks opening.
+  await app.press("id:watchlist-cat-commodities");
+  await app.waitFor("id:symbol-item-USOIL");
   await app.press("id:symbol-item-USOIL");
   await app.waitFor("text:该品种只允许平仓");
   expect(app.enabled("id:submit-order-btn")).toBe(false);
 
   // A timed-out write leaves the ticket available for the next explicit order.
+  await app.press("id:watchlist-cat-metals");
+  await app.waitFor("id:symbol-item-XAUUSD");
   await app.press("id:symbol-item-XAUUSD");
   await app.waitFor("text:2620.50");
   await app.press("id:submit-order-btn");

@@ -1,8 +1,15 @@
 {
-  "name": "bit-trade",
-  "id": "com.example.bittrade",
+  "name": "Bit Trade",
+  "id": "dev.astralym.bittrade",
   "version": "1.0.0",
   "build": 1,
+  "icon": "assets/icon.png",
+  "window": {
+    "title": "Bitget CFD",
+    "defaultSize": { "width": 1280, "height": 800 },
+    "minSize": { "width": 960, "height": 640 },
+    "titleBar": { "style": "hidden", "height": 38 }
+  },
   "capabilities": {
     "application": true,
     "network": {

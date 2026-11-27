@@ -74,14 +74,108 @@ export function formatShortDateTime(ts: string | number | undefined): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function symbolSubtitle(instrument: Instrument): string {
-  const cat = instrument.symbolCategory.toUpperCase();
-  if (cat === "XAUUSD") return "现货黄金 / USD";
-  if (cat === "EURUSD") return "欧元 / 美元";
-  if (cat === "USOIL") return "美国原油 / USD";
-  if (cat === "GBPUSD") return "英镑 / 美元";
-  if (cat === "USDJPY") return "美元 / 日元";
-  return `${instrument.symbolCategory} CFD`;
+export type SymbolCategory = "metals" | "indices" | "forex" | "commodities" | "other";
+
+export const SYMBOL_CATEGORIES: { id: SymbolCategory; label: string }[] = [
+  { id: "metals", label: "金属" },
+  { id: "indices", label: "指数" },
+  { id: "forex", label: "外汇" },
+  { id: "commodities", label: "大宗" },
+];
+
+const FIAT_CODES = new Set([
+  "USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD",
+  "CNH", "CNY", "HKD", "SGD", "SEK", "NOK", "DKK", "MXN",
+  "ZAR", "TRY", "PLN", "CZK", "HUF", "ILS", "THB", "KRW",
+]);
+
+export function categorizeSymbol(symbol: string, symbolCategory?: string): SymbolCategory {
+  const base = symbol.split(".")[0].toUpperCase();
+  const cat = (symbolCategory ?? "").toUpperCase();
+
+  if (
+    /^(XAU|XAG|XPT|XPD|XCU|GOLD|SILVER|COPPER|PLATINUM|PALLADIUM)/.test(base) ||
+    /METAL|GOLD|SILVER|XAU|XAG/.test(cat)
+  ) {
+    return "metals";
+  }
+
+  if (
+    /^(USOIL|UKOIL|USOUSD|UKOUSD|XTI|XBR|XNG|WTI|BRENT|NGAS|NATGAS|CRUDE|OIL|GAS|CORN|WHEAT|SOY|COFFEE|SUGAR|COTTON|COCOA)/.test(base) ||
+    /OIL|ENERGY|COMMODIT|GAS/.test(cat)
+  ) {
+    return "commodities";
+  }
+
+  if (
+    /^(US30|US500|US100|US2000|SPX|SP500|NAS100|USTEC|NDX|DJI|DJ30|UK100|FTSE|GER40|GER30|DE40|DAX|JPN225|JP225|NI225|NIKKEI|HK50|HSI|AUS200|ASX200|FRA40|CAC40|EU50|STOXX|ESP35|CN50|CHINA50|A50|VIX|DXY)/.test(base) ||
+    /INDEX|INDICES/.test(cat)
+  ) {
+    return "indices";
+  }
+
+  if (base.length === 6 && FIAT_CODES.has(base.slice(0, 3)) && FIAT_CODES.has(base.slice(3, 6))) {
+    return "forex";
+  }
+  if (/FOREX|FX/.test(cat)) {
+    return "forex";
+  }
+
+  return "other";
+}
+
+export function pickDefaultSymbol(listings: { symbol: string; rule?: Instrument }[]): {
+  category: SymbolCategory;
+  symbol: string;
+} {
+  if (!listings.length) return { category: "metals", symbol: "" };
+  const metals = listings.filter((item) => categorizeSymbol(item.symbol, item.rule?.symbolCategory) === "metals");
+  const xau = metals.find((item) => item.symbol.toUpperCase().startsWith("XAU"));
+  if (xau) return { category: "metals", symbol: xau.symbol };
+  if (metals.length) return { category: "metals", symbol: metals[0].symbol };
+  const first = listings[0];
+  return { category: categorizeSymbol(first.symbol, first.rule?.symbolCategory), symbol: first.symbol };
+}
+
+export function symbolSubtitle(symbolOrInstrument: string | Instrument): string {
+  const raw = typeof symbolOrInstrument === "string" ? symbolOrInstrument : symbolOrInstrument.symbol;
+  const base = raw.split(".")[0].toUpperCase();
+  const labels: Record<string, string> = {
+    XAUUSD: "现货黄金",
+    XAGUSD: "现货白银",
+    XPTUSD: "现货铂金",
+    XPDUSD: "现货钯金",
+    NAS100: "纳斯达克100",
+    USTEC: "纳斯达克100",
+    US500: "标普500",
+    SPX500: "标普500",
+    US30: "道琼斯30",
+    GER40: "德国DAX40",
+    UK100: "英国富时100",
+    JPN225: "日经225",
+    HK50: "香港恒生50",
+    EURUSD: "欧元/美元",
+    GBPUSD: "英镑/美元",
+    USDJPY: "美元/日元",
+    AUDUSD: "澳元/美元",
+    USDCAD: "美元/加元",
+    USDCHF: "美元/瑞郎",
+    NZDUSD: "纽元/美元",
+    EURGBP: "欧元/英镑",
+    EURJPY: "欧元/日元",
+    GBPJPY: "英镑/日元",
+    USOIL: "美国原油",
+    USOUSD: "美国原油",
+    UKOIL: "布伦特原油",
+    UKOUSD: "布伦特原油",
+    XNGUSD: "天然气",
+    NGAS: "天然气",
+  };
+  if (labels[base]) return labels[base];
+  if (typeof symbolOrInstrument !== "string" && symbolOrInstrument.symbolCategory) {
+    return symbolOrInstrument.symbolCategory;
+  }
+  return base;
 }
 
 export function enableLabel(enable?: string): { text: string; tone: "ok" | "warn" | "danger" } {

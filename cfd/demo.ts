@@ -6,12 +6,18 @@ export type MarketData = Pick<CfdApi, "instruments" | "tickers" | "candles">;
 export function demoApi(market?: MarketData): CfdApi {
   const samples = [
     { symbol: "XAUUSD", bid1: "2620.50", ask1: "2620.60", contractSize: "100", digits: "2" },
+    { symbol: "XAGUSD", bid1: "30.425", ask1: "30.445", contractSize: "5000", digits: "3" },
+    { symbol: "NAS100", bid1: "20842.50", ask1: "20844.00", contractSize: "1", digits: "2" },
+    { symbol: "US500", bid1: "5998.25", ask1: "5998.75", contractSize: "1", digits: "2" },
     { symbol: "EURUSD", bid1: "1.08512", ask1: "1.08524", contractSize: "100000", digits: "5" },
+    { symbol: "GBPUSD", bid1: "1.26740", ask1: "1.26755", contractSize: "100000", digits: "5" },
+    { symbol: "USDJPY", bid1: "153.420", ask1: "153.435", contractSize: "100000", digits: "3" },
     { symbol: "USOIL", bid1: "76.54", ask1: "76.57", contractSize: "1000", digits: "2" },
+    { symbol: "UKOIL", bid1: "79.82", ask1: "79.86", contractSize: "1000", digits: "2" },
   ];
   const instruments: Instrument[] = samples.map(s => ({ ...s, symbolCategory: s.symbol,
     enable: "2", minVolume: "0.01", stepVolume: "0.01", maxVolume: "100", stopLevel: "10",
-    tickSize: s.digits === "5" ? "0.00001" : "0.01" }));
+    tickSize: s.digits === "5" ? "0.00001" : s.digits === "3" ? "0.001" : "0.01" }));
   const rules = new Map<string, Instrument>();
   const quotes = new Map<string, Ticker>();
   const scale = units("1"), pending: Order[] = [], held: Position[] = [];

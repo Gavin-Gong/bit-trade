@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Abstract Geometric App Icon — 03 Dichroic Optics</title>
+  <defs>
+    <!-- Deep Midnight Indigo Canvas -->
+    <linearGradient id="bg-indigo" x1="120" y1="60" x2="904" y2="964" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13142A"/>
+      <stop offset="50%" stop-color="#090A16"/>
+      <stop offset="100%" stop-color="#04050B"/>
+    </linearGradient>
+    <radialGradient id="ambient-violet" cx="320" cy="430" r="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#4338CA" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#04050B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ambient-aqua" cx="700" cy="560" r="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.26"/>
+      <stop offset="60%" stop-color="#0284C7" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#04050B" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Left Glass Prism: Electric Indigo-Violet -->
+    <linearGradient id="prism-left-fill" x1="180" y1="210" x2="660" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A5B4FC"/>
+      <stop offset="32%" stop-color="#6366F1"/>
+      <stop offset="72%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="prism-left-inner" x1="230" y1="260" x2="620" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0E7FF" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#818CF8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="prism-left-rim" x1="220" y1="210" x2="620" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FF" stop-opacity="0.90"/>
+      <stop offset="48%" stop-color="#818CF8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#312E81" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <!-- Right Glass Prism: Luminous Aqua-Emerald -->
+    <linearGradient id="prism-right-fill" x1="360" y1="210" x2="840" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="34%" stop-color="#22D3EE"/>
+      <stop offset="74%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0C4A6E"/>
+    </linearGradient>
+    <linearGradient id="prism-right-inner" x1="400" y1="260" x2="780" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.30"/>
+      <stop offset="50%" stop-color="#67E8F9" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#082F49" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="prism-right-rim" x1="594" y1="198" x2="594" y2="826" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#67E8F9" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#0C4A6E" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <!-- Center Dichroic Overlap Lens (Smooth Iridescent Refraction) -->
+    <linearGradient id="lens-left-facet" x1="330" y1="300" x2="512" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="40%" stop-color="#C7D2FE"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="lens-right-facet" x1="512" y1="280" x2="696" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FDFA"/>
+      <stop offset="42%" stop-color="#99F6E4"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <radialGradient id="lens-core-bloom" cx="512" cy="468" r="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="#CFFAFE" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="meridian-sheen" x1="512" y1="290" x2="512" y2="734" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.78"/>
+      <stop offset="78%" stop-color="#E0F2FE" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <radialGradient id="optics-shadow" cx="512" cy="574" r="380" gradientUnits="userSpaceOnUse">
+      <stop offset="38%" stop-color="#010207" stop-opacity="0.72"/>
+      <stop offset="80%" stop-color="#010207" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#010207" stop-opacity="0"/>
+    </radialGradient>
+
+    <clipPath id="clip-left-prism">
+      <path d="M 392.5 242.3 Q 430 198 467.5 242.3 L 658.5 467.7 Q 696 512 658.5 556.3 L 467.5 781.7 Q 430 826 392.5 781.7 L 201.5 556.3 Q 164 512 201.5 467.7 Z"/>
+    </clipPath>
+    <clipPath id="clip-right-prism">
+      <path d="M 556.5 242.3 Q 594 198 631.5 242.3 L 822.5 467.7 Q 860 512 822.5 556.3 L 631.5 781.7 Q 594 826 556.5 781.7 L 365.5 556.3 Q 328 512 365.5 467.7 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Layer 1: Midnight Indigo Canvas -->
+  <g id="background">
+    <rect width="1024" height="1024" fill="url(#bg-indigo)"/>
+    <rect width="1024" height="1024" fill="url(#ambient-violet)"/>
+    <rect width="1024" height="1024" fill="url(#ambient-aqua)"/>
+  </g>
+
+  <!-- Layer 2: Depth Shadow -->
+  <g id="shadows">
+    <ellipse cx="512" cy="574" rx="370" ry="316" fill="url(#optics-shadow)"/>
+  </g>
+
+  <!-- Layer 3: Dual Overlapping Glass Prisms with Internal Bevel Planes -->
+  <g id="prisms">
+    <g id="prism-left-group">
+      <path id="prism-left" d="M 392.5 242.3 Q 430 198 467.5 242.3 L 658.5 467.7 Q 696 512 658.5 556.3 L 467.5 781.7 Q 430 826 392.5 781.7 L 201.5 556.3 Q 164 512 201.5 467.7 Z" fill="url(#prism-left-fill)" fill-opacity="0.94"/>
+      <path d="M 401.7 279.7 Q 430 246 458.3 279.7 L 625.7 478.3 Q 654 512 625.7 545.7 L 458.3 744.3 Q 430 778 401.7 744.3 L 234.3 545.7 Q 206 512 234.3 478.3 Z" fill="url(#prism-left-inner)"/>
+    </g>
+    <g id="prism-right-group">
+      <path id="prism-right" d="M 556.5 242.3 Q 594 198 631.5 242.3 L 822.5 467.7 Q 860 512 822.5 556.3 L 631.5 781.7 Q 594 826 556.5 781.7 L 365.5 556.3 Q 328 512 365.5 467.7 Z" fill="url(#prism-right-fill)" fill-opacity="0.90"/>
+      <path d="M 565.7 279.7 Q 594 246 622.3 279.7 L 789.7 478.3 Q 818 512 789.7 545.7 L 622.3 744.3 Q 594 778 565.7 744.3 L 398.3 545.7 Q 370 512 398.3 478.3 Z" fill="url(#prism-right-inner)"/>
+    </g>
+  </g>
+
+  <!-- Layer 4: Exact Dichroic Intersection Crystal -->
+  <g id="dichroic-overlap" clip-path="url(#clip-left-prism)">
+    <g clip-path="url(#clip-right-prism)">
+      <rect x="300" y="250" width="212" height="524" fill="url(#lens-left-facet)"/>
+      <rect x="512" y="250" width="212" height="524" fill="url(#lens-right-facet)"/>
+      <circle cx="512" cy="468" r="220" fill="url(#lens-core-bloom)"/>
+      <line x1="512" y1="290" x2="512" y2="734" stroke="url(#meridian-sheen)" stroke-width="2.5"/>
+    </g>
+  </g>
+
+  <!-- Layer 5: Precision Optical Glass Rim Strokes -->
+  <g id="specular-rims" fill="none">
+    <path d="M 392.5 242.3 Q 430 198 467.5 242.3 L 658.5 467.7 Q 696 512 658.5 556.3 L 467.5 781.7 Q 430 826 392.5 781.7 L 201.5 556.3 Q 164 512 201.5 467.7 Z" stroke="url(#prism-left-rim)" stroke-width="3"/>
+    <path d="M 556.5 242.3 Q 594 198 631.5 242.3 L 822.5 467.7 Q 860 512 822.5 556.3 L 631.5 781.7 Q 594 826 556.5 781.7 L 365.5 556.3 Q 328 512 365.5 467.7 Z" stroke="url(#prism-right-rim)" stroke-width="3"/>
+  </g>
+</svg>

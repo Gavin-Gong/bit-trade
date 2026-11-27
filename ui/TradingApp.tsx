@@ -1,4 +1,7 @@
-import { batch, colorScheme, effect, keymap, lifecycle, network, setColorScheme, signal, Text, View, wakeCount } from "nsh";
+import { batch, colorScheme, effect, Keyboard, keymap, lifecycle, network, Overlay, setColorScheme, signal, Text, View, wakeCount } from "nsh";
+import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
+import type { ToastEntry } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import type { ConnectedAccount } from "../cfd";
 import type { CfdSession, TradeResult } from "../cfd";
 import type {
@@ -11,7 +14,6 @@ import type {
   Order,
   PlaceOrder,
   Position,
-  Side,
   Ticker,
 } from "../cfd/model";
 import { AccountView } from "./AccountView";
@@ -20,11 +22,18 @@ import {
   ClosePositionDialog,
   OrderConfirmDialog,
 } from "./ConfirmModals";
-import { formatMoney, formatTradeSummary } from "./format";
+import { categorizeSymbol, formatMoney, formatTradeSummary, pickDefaultSymbol } from "./format";
+import type { SymbolCategory } from "./format";
+import { AppLogo, LucideIcon } from "./Icons";
 import { MarketView } from "./MarketView";
 import { OrdersView } from "./OrdersView";
 
 export type AppTab = "market" | "orders" | "account";
+
+interface ToastPayload {
+  tone: "ok" | "warn" | "error";
+  text: string;
+}
 
 export interface TradingAppProps {
   initialSession: CfdSession;
@@ -50,10 +59,10 @@ export function TradingApp(props: TradingAppProps) {
   // Core data signals
   const instruments = signal<MarketListing[]>([]);
   const selectedSymbol = signal<string>("");
+  const selectedCategory = signal<SymbolCategory>("metals");
   const tickers = signal<Record<string, Ticker>>({});
   const candles = signal<Candle[]>([]);
   const interval = signal<Interval>("15m");
-  const candleSide = signal<Side>("buy");
   const funds = signal<Funds | null>(null);
   const positions = signal<Position[]>([]);
   const openOrders = signal<Order[]>([]);
@@ -76,11 +85,46 @@ export function TradingApp(props: TradingAppProps) {
   const positionsError = signal<string | null>(null);
   const tradeBusy = signal(false);
 
-  // Modals & notifications
+  // Modals & floating toasts
   const confirmOrder = signal<PlaceOrder | null>(null);
   const confirmCancel = signal<Order | null>(null);
   const confirmClose = signal<Position | null>(null);
-  const notice = signal<{ tone: "ok" | "warn" | "error"; text: string } | null>(props.warning ? { tone: "warn", text: props.warning } : null);
+
+  const toastManager = new ToastManager({ duration: 220, exitDuration: 180 });
+  const toasts = signal<ToastEntry[]>([]);
+  const toastExpanded = signal(false);
+  let toastSeq = 0;
+
+  function syncToasts() {
+    toasts.set(toastManager.visible(3));
+  }
+
+  function showNotice(tone: "ok" | "warn" | "error", text: string) {
+    const id = `toast-${++toastSeq}`;
+    const timeout = tone === "ok" ? 4500 : tone === "warn" ? 6500 : 8000;
+    toastManager.push(id, { tone, text } satisfies ToastPayload, { timeout });
+    syncToasts();
+  }
+
+  function dismissToast(id: string) {
+    if (toastManager.dismiss(id)) {
+      syncToasts();
+    }
+  }
+
+  if (props.warning) {
+    showNotice("warn", props.warning);
+  }
+
+  // Advance toast timers only while at least one toast is mounted.
+  effect(() => {
+    if (toasts().length === 0) return;
+    const timer = setInterval(() => {
+      const res = toastManager.advance(toastExpanded());
+      if (res.changed) syncToasts();
+    }, 150);
+    return () => clearInterval(timer);
+  });
 
   // Monotonic guards against out-of-order async responses across symbol/session switches.
   let sessionEpoch = 0;
@@ -92,10 +136,6 @@ export function TradingApp(props: TradingAppProps) {
   const isOffline = () => !network().online;
   const currentTicker = () => tickers()[selectedSymbol()];
   const historyPage = () => historyCursors().length;
-
-  function showNotice(tone: "ok" | "warn" | "error", text: string) {
-    notice.set({ tone, text });
-  }
 
   async function refreshQuotes(epoch = sessionEpoch) {
     const seq = ++quoteSeq;
@@ -112,13 +152,13 @@ export function TradingApp(props: TradingAppProps) {
     }
   }
 
-  async function refreshCandles(sym = selectedSymbol(), iv = interval(), side = candleSide(), epoch = sessionEpoch) {
+  async function refreshCandles(sym = selectedSymbol(), iv = interval(), epoch = sessionEpoch) {
     if (!sym) return;
     const seq = ++candleSeq;
     candlesLoading.set(true);
     candlesError.set(null);
     try {
-      const rows = await session().candles(sym, iv, side);
+      const rows = await session().candles(sym, iv, "buy");
       if (epoch !== sessionEpoch || seq !== candleSeq || selectedSymbol() !== sym) return;
       candles.set(rows);
     } catch (e) {
@@ -203,10 +243,12 @@ export function TradingApp(props: TradingAppProps) {
       : (initialInstruments ?? await session().instruments()).map(rule => ({ symbol: rule.symbol, digits: rule.digits, rule }));
     if (epoch !== sessionEpoch) return;
     const visible = instList.filter(item => !item.symbol.includes("."));
-    const firstSym = visible[0]?.symbol ?? "";
+    const initialPick = pickDefaultSymbol(visible);
+    const firstSym = initialPick.symbol;
     batch(() => {
       instruments.set(instList);
       watchlist.set(visible);
+      selectedCategory.set(initialPick.category);
       selectedSymbol.set(firstSym);
       tickers.set(Object.fromEntries((quotes ?? []).map(ticker => [ticker.symbol, ticker])));
       candles.set([]);
@@ -225,7 +267,7 @@ export function TradingApp(props: TradingAppProps) {
     await Promise.all([
       ...(quotes ? [] : [refreshQuotes(epoch)]),
       refreshAccount(epoch),
-      firstSym ? refreshCandles(firstSym, interval(), candleSide(), epoch) : Promise.resolve(),
+      firstSym ? refreshCandles(firstSym, interval(), epoch) : Promise.resolve(),
       firstSym ? refreshOrders(firstSym, epoch) : Promise.resolve(),
     ]);
   }
@@ -236,7 +278,7 @@ export function TradingApp(props: TradingAppProps) {
     if (tab === "market") {
       await Promise.all([
         refreshQuotes(epoch),
-        refreshCandles(selectedSymbol(), interval(), candleSide(), epoch),
+        refreshCandles(selectedSymbol(), interval(), epoch),
         refreshAccount(epoch),
         refreshOrders(selectedSymbol(), epoch),
       ]);
@@ -247,8 +289,13 @@ export function TradingApp(props: TradingAppProps) {
     }
   }
 
-  function handleSelectSymbol(sym: string) {
-    if (!sym || sym === selectedSymbol()) return;
+  function handleSelectSymbol(sym: string, syncCategory = false) {
+    if (!sym) return;
+    if (syncCategory) {
+      const item = instruments().find((i) => i.symbol === sym);
+      selectedCategory.set(categorizeSymbol(sym, item?.rule?.symbolCategory));
+    }
+    if (sym === selectedSymbol()) return;
     batch(() => {
       selectedSymbol.set(sym);
       candles.set([]);
@@ -257,7 +304,7 @@ export function TradingApp(props: TradingAppProps) {
       historyCursors.set([undefined]);
       historyHasNext.set(false);
     });
-    void refreshCandles(sym, interval(), candleSide());
+    void refreshCandles(sym, interval());
     void refreshOrders(sym);
   }
 
@@ -266,19 +313,13 @@ export function TradingApp(props: TradingAppProps) {
     if (list.length < 2) return;
     const idx = list.findIndex((i) => i.symbol === selectedSymbol());
     const next = (idx + delta + list.length) % list.length;
-    handleSelectSymbol(list[next].symbol);
+    handleSelectSymbol(list[next].symbol, true);
   }
 
   function handleIntervalChange(next: Interval) {
     if (next === interval()) return;
     interval.set(next);
-    void refreshCandles(selectedSymbol(), next, candleSide());
-  }
-
-  function handleCandleSideChange(next: Side) {
-    if (next === candleSide()) return;
-    candleSide.set(next);
-    void refreshCandles(selectedSymbol(), interval(), next);
+    void refreshCandles(selectedSymbol(), next);
   }
 
   function handleHistoryDaysChange(days: 7 | 30) {
@@ -440,35 +481,40 @@ export function TradingApp(props: TradingAppProps) {
   return (
     <View
       testID="app-root"
-      class="flex-1 bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+      class="flex-1 bg-background pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
     >
-      {/* Top macOS Application Bar */}
-      <View class="flex-row items-center justify-between flex-wrap gap-3 px-4 py-2.5 border-b border-border bg-card">
-        {/* Left: Brand + Mode Badge + Primary Nav Tabs */}
-        <View class="flex-row items-center gap-4 flex-wrap">
-          <View class="flex-row items-center gap-2">
-            <View class="w-7 h-7 rounded-lg bg-primary items-center justify-center">
-              <Text class="text-xs font-extrabold text-primary-foreground">BG</Text>
-            </View>
-            <View>
-              <Text class="text-sm font-bold text-foreground">Bitget CFD</Text>
-              <Text class="text-[10px] text-muted-foreground">单账户桌面交易终端</Text>
-            </View>
-          </View>
-
-          <View
+      {/* Unified macOS Title Bar & Navigation Strip (traffic lights sit inline at left) */}
+      <View
+        class="flex-row items-center gap-2 border-b border-border bg-card/70"
+        style={{
+          height: Math.max(38, titleBar().height),
+          paddingLeft: titleBar().left > 0 ? titleBar().left + 6 : 10,
+          paddingRight: titleBar().right > 0 ? titleBar().right + 6 : 10,
+        }}
+      >
+        {/* Left: Brand Logo + Account Mode Status + Primary Nav Tabs */}
+        <View desktop={{ windowDrag: false }} class="flex-row items-center gap-2.5">
+          <AppLogo size={20} testID="topbar-app-logo" />
+          <Button
             testID="mode-pill"
-            role="button"
+            tooltip="点击切换账户或管理 API 凭证 (⌘K)"
             accessibilityLabel="账户连接设置"
             onPress={openSettings}
-            class="px-2.5 py-1 rounded-full border cursor-pointer"
+            class="flex-row items-center gap-1.5 px-2 py-0.5 rounded-full border cursor-pointer"
             classList={{
-              "bg-amber-500/15 border-amber-500/40": mode() === "demo",
-              "bg-emerald-500/15 border-emerald-500/40": mode() === "live",
+              "bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/15": mode() === "demo",
+              "bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/15": mode() === "live",
             }}
           >
+            <View
+              class="w-1.5 h-1.5 rounded-full"
+              classList={{
+                "bg-amber-500": mode() === "demo",
+                "bg-emerald-500": mode() === "live",
+              }}
+            />
             <Text
-              class="text-xs font-semibold"
+              class="text-[11px] font-medium"
               classList={{
                 "text-amber-500": mode() === "demo",
                 "text-emerald-500": mode() === "live",
@@ -476,34 +522,35 @@ export function TradingApp(props: TradingAppProps) {
             >
               {mode() === "demo" ? (props.market === "bitget" ? "模拟账户 · Bitget 行情" : "模拟账户 · 模拟行情") : "实盘账户 · 已连接"}
             </Text>
-          </View>
+          </Button>
 
-          <View role="tablist" class="flex-row items-center gap-1 rounded-lg bg-secondary/70 p-1">
+          <View role="tablist" class="flex-row items-center gap-0.5 rounded-md bg-secondary/70 p-0.5">
             {([
-              ["market", "行情", "⌘1"],
-              ["orders", "订单", "⌘2"],
-              ["account", "账户与持仓", "⌘3"],
-            ] as const).map(([id, label, hint]) => {
+              ["market", "行情", "行情 (⌘1)"],
+              ["orders", "订单", "订单 (⌘2)"],
+              ["account", "账户与持仓", "账户与持仓 (⌘3)"],
+            ] as const).map(([id, label, tip]) => {
               const selected = () => activeTab() === id;
               return (
-                <View
+                <Button
                   testID={`nav-tab-${id}`}
                   role="tab"
+                  tooltip={tip}
                   accessibilityLabel={label}
-                  accessibilityState={{ selected: selected() }}
+                  selected={selected()}
                   onPress={() => {
                     activeTab.set(id);
                     if (id === "orders") void refreshOrders(selectedSymbol());
                     if (id === "account") void refreshAccount();
                   }}
-                  class="flex-row items-center gap-1.5 px-3 py-1.5 rounded-md cursor-pointer transition-colors"
+                  class="px-2.5 py-1 rounded-[5px] cursor-pointer transition-colors"
                   classList={{
-                    "bg-card": selected(),
-                    "hover:bg-card/50": !selected(),
+                    "bg-background": selected(),
+                    "hover:bg-background/40": !selected(),
                   }}
                 >
                   <Text
-                    class="text-xs font-semibold"
+                    class="text-[11px] font-semibold"
                     classList={{
                       "text-foreground": selected(),
                       "text-muted-foreground": !selected(),
@@ -511,24 +558,27 @@ export function TradingApp(props: TradingAppProps) {
                   >
                     {label}
                   </Text>
-                  <Text class="text-[10px] text-muted-foreground">{hint}</Text>
-                </View>
+                </Button>
               );
             })}
           </View>
         </View>
 
-        {/* Right: Equity Pill + Connection + Refresh + Theme */}
-        <View class="flex-row items-center gap-2.5">
+        {/* Draggable Window Title Spacer */}
+        <View desktop={{ windowDrag: true }} class="flex-1 self-stretch" />
+
+        {/* Right: Compact Equity Readout + Offline Status + Icon Action Buttons */}
+        <View desktop={{ windowDrag: false }} class="flex-row items-center gap-1.5">
           <If when={funds()}>
             {(f) => (
-              <View class="flex-row items-center gap-2 px-3 py-1 rounded-lg bg-muted/40 border border-border/70">
-                <Text class="text-[11px] text-muted-foreground">权益</Text>
-                <Text testID="topbar-equity" class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+              <View class="flex-row items-center gap-1.5 mr-1.5">
+                <Text class="text-[10px] text-muted-foreground">权益</Text>
+                <Text testID="topbar-equity" class="text-[11px] font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {formatMoney(f().equity)} {f().currency}
                 </Text>
-                <Text class="text-[11px] text-muted-foreground">可用</Text>
-                <Text testID="topbar-margin-free" class="text-xs font-semibold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
+                <View class="w-px h-3 bg-border mx-0.5" />
+                <Text class="text-[10px] text-muted-foreground">可用</Text>
+                <Text testID="topbar-margin-free" class="text-[11px] font-semibold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
                   {formatMoney(f().marginFree)}
                 </Text>
               </View>
@@ -536,79 +586,43 @@ export function TradingApp(props: TradingAppProps) {
           </If>
 
           <If when={isOffline()}>
-            <View testID="offline-indicator" class="px-2.5 py-1 rounded-md bg-rose-500/15 border border-rose-500/40">
-              <Text class="text-xs font-semibold text-rose-500">已离线</Text>
+            <View testID="offline-indicator" class="flex-row items-center gap-1 px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 mr-1">
+              <LucideIcon name="wifi-off" size={12} tone="rose" />
+              <Text class="text-[11px] font-semibold text-rose-500">已离线</Text>
             </View>
           </If>
 
-          <View
+          <Button
             testID="topbar-connect-btn"
-            role="button"
+            tooltip="账户连接设置 (⌘K)"
             accessibilityLabel="账户连接设置"
             onPress={openSettings}
-            class="px-3 py-1.5 rounded-md border border-border bg-secondary/60 hover:bg-secondary cursor-pointer"
+            class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
-            <Text class="text-xs font-medium text-foreground">账户连接</Text>
-          </View>
+            <LucideIcon name="key-round" size={14} tone="muted" />
+          </Button>
 
-          <View
+          <Button
             testID="topbar-refresh-btn"
-            role="button"
+            tooltip="刷新数据 (⌘R)"
             accessibilityLabel="刷新数据"
             onPress={() => { void refreshActiveTab(); }}
-            class="px-2.5 py-1.5 rounded-md bg-secondary/60 hover:bg-secondary cursor-pointer"
+            class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
-            <Text class="text-xs font-medium text-foreground">刷新</Text>
-          </View>
+            <LucideIcon name="refresh-cw" size={14} tone="muted" />
+          </Button>
 
-          <View
+          <Button
             testID="theme-toggle-btn"
-            role="button"
+            tooltip={colorScheme() === "dark" ? "切换浅色主题" : "切换深色主题"}
             accessibilityLabel="切换深浅色主题"
             onPress={() => setColorScheme(colorScheme() === "dark" ? "light" : "dark")}
-            class="px-2.5 py-1.5 rounded-md bg-secondary/60 hover:bg-secondary cursor-pointer"
+            class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
-            <Text class="text-xs font-medium text-foreground">
-              {colorScheme() === "dark" ? "浅色" : "深色"}
-            </Text>
-          </View>
+            <LucideIcon name={colorScheme() === "dark" ? "sun" : "moon"} size={14} tone="muted" />
+          </Button>
         </View>
       </View>
-
-      {/* Action Feedback Banner */}
-      <If when={notice()}>
-        {(n) => (
-          <View
-            testID="status-notice"
-            role="alert"
-            class="flex-row items-center justify-between gap-3 px-4 py-2 border-b"
-            classList={{
-              "bg-emerald-500/10 border-emerald-500/30": n().tone === "ok",
-              "bg-amber-500/10 border-amber-500/30": n().tone === "warn",
-              "bg-rose-500/10 border-rose-500/30": n().tone === "error",
-            }}
-          >
-            <Text
-              class="text-xs font-medium flex-1"
-              classList={{
-                "text-emerald-500": n().tone === "ok",
-                "text-amber-500": n().tone === "warn",
-                "text-rose-500": n().tone === "error",
-              }}
-            >
-              {n().text}
-            </Text>
-            <View
-              testID="dismiss-notice-btn"
-              role="button"
-              onPress={() => notice.set(null)}
-              class="px-2 py-0.5 rounded hover:bg-secondary/60 cursor-pointer"
-            >
-              <Text class="text-xs text-muted-foreground">关闭</Text>
-            </View>
-          </View>
-        )}
-      </If>
 
       {/* Boot Error Fallback or Main Workspace */}
       <If
@@ -619,11 +633,11 @@ export function TradingApp(props: TradingAppProps) {
               <MarketView
                 watchlist={watchlist}
                 instruments={instruments}
+                selectedCategory={selectedCategory}
                 selectedSymbol={selectedSymbol}
                 tickers={tickers}
                 candles={candles}
                 interval={interval}
-                candleSide={candleSide}
                 candlesLoading={candlesLoading}
                 candlesError={candlesError}
                 quoteError={quoteError}
@@ -632,12 +646,12 @@ export function TradingApp(props: TradingAppProps) {
                 positions={positions}
                 openOrders={openOrders}
                 tradeBusy={tradeBusy}
-                onSelectSymbol={handleSelectSymbol}
+                onSelectCategory={(cat) => selectedCategory.set(cat)}
+                onSelectSymbol={(sym) => handleSelectSymbol(sym, false)}
                 onIntervalChange={handleIntervalChange}
-                onCandleSideChange={handleCandleSideChange}
                 onRetryCandles={() => { void refreshCandles(); }}
                 onRefreshQuotes={() => { void refreshQuotes(); }}
-                onRequestOrderConfirm={(o) => confirmOrder.set(o)}
+                onRequestOrderConfirm={(o) => { Keyboard.dismiss(); confirmOrder.set(o); }}
                 onRequestCancelOrder={(o) => confirmCancel.set(o)}
                 onRequestClosePosition={(p) => confirmClose.set(p)}
                 onNavigateTab={(tab) => {
@@ -661,7 +675,7 @@ export function TradingApp(props: TradingAppProps) {
                 openError={openOrdersError}
                 historyError={historyError}
                 tradeBusy={tradeBusy}
-                onSelectSymbol={handleSelectSymbol}
+                onSelectSymbol={(sym) => handleSelectSymbol(sym, true)}
                 onHistoryDaysChange={handleHistoryDaysChange}
                 onPrevHistoryPage={handlePrevHistoryPage}
                 onNextHistoryPage={handleNextHistoryPage}
@@ -682,7 +696,7 @@ export function TradingApp(props: TradingAppProps) {
                 onOpenConnect={openSettings}
                 onRequestClose={(p) => confirmClose.set(p)}
                 onJumpToMarket={(sym) => {
-                  handleSelectSymbol(sym);
+                  handleSelectSymbol(sym, true);
                   activeTab.set("market");
                 }}
               />
@@ -691,27 +705,89 @@ export function TradingApp(props: TradingAppProps) {
         }
       >
         {(err) => (
-          <View testID="boot-error-view" class="flex-1 items-center justify-center p-8 gap-3">
-            <Text class="text-base font-semibold text-rose-500">{props.quoteWatchlist ? "无法加载 CFD 报价列表" : "无法加载 CFD 账户品种"}</Text>
+          <View testID="boot-error-view" class="flex-1 items-center justify-center p-6 gap-2.5">
+            <Text class="text-sm font-semibold text-rose-500">{props.quoteWatchlist ? "无法加载 CFD 报价列表" : "无法加载 CFD 账户品种"}</Text>
             <Text class="text-xs text-muted-foreground">{err()}</Text>
-            <View class="flex-row gap-2.5 pt-2">
+            <View class="flex-row gap-2 pt-1">
               <View
                 role="button"
                 onPress={() => loadSession()}
-                class="px-4 py-2 rounded-md bg-primary cursor-pointer"
+                class="px-3.5 py-1.5 rounded-md bg-primary cursor-pointer"
               >
                 <Text class="text-xs font-semibold text-primary-foreground">重试连接</Text>
               </View>
               <View
                 role="button"
                 onPress={openSettings}
-                class="px-4 py-2 rounded-md bg-secondary cursor-pointer"
+                class="px-3.5 py-1.5 rounded-md bg-secondary cursor-pointer"
               >
                 <Text class="text-xs font-medium text-foreground">检查账户凭证</Text>
               </View>
             </View>
           </View>
         )}
+      </If>
+
+      {/* Floating Action Toasts */}
+      <If when={toasts().length > 0}>
+        <Overlay class="right-3 bottom-3 w-[340px]">
+          <ToastStack
+            placement="bottomRight"
+            class="w-full"
+            onExpandedChange={(e) => toastExpanded.set(e.expanded)}
+            onCancel={() => {
+              const list = toasts();
+              const newest = list[list.length - 1];
+              if (newest) dismissToast(newest.id);
+            }}
+          >
+            <Each of={toasts()} key={(item) => item.id}>
+              {(entry) => {
+                const payload = () => entry().value as ToastPayload;
+                const isNewest = () => {
+                  const list = toasts();
+                  return list.length > 0 && list[list.length - 1].id === entry().id;
+                };
+                return (
+                  <Toast
+                    testID={isNewest() ? "status-notice" : `status-notice-${entry().id}`}
+                    transitionStatus={entry().status}
+                    accessibilityLabel={payload().text}
+                    onDismissRequest={() => dismissToast(entry().id)}
+                    startingClass="opacity-0 translate-y-2"
+                    endingClass="opacity-0 translate-x-4"
+                    class="w-full flex-row items-center gap-2 px-3 py-2 rounded-lg border bg-card transition-all"
+                    classList={{
+                      "border-emerald-500/40": payload().tone === "ok",
+                      "border-amber-500/40": payload().tone === "warn",
+                      "border-rose-500/40": payload().tone === "error",
+                    }}
+                    style={{ boxShadow: "0 8px 24px rgba(0, 0, 0, 0.28)" }}
+                  >
+                    <LucideIcon
+                      name={payload().tone === "ok" ? "check-circle" : payload().tone === "warn" ? "alert-triangle" : "alert-circle"}
+                      size={14}
+                      tone={payload().tone === "ok" ? "emerald" : payload().tone === "warn" ? "amber" : "rose"}
+                    />
+                    <Text class="text-xs font-medium text-foreground flex-1">
+                      {payload().text}
+                    </Text>
+                    <View
+                      testID={isNewest() ? "dismiss-notice-btn" : undefined}
+                      role="button"
+                      tooltip="关闭提示"
+                      accessibilityLabel="关闭提示"
+                      onPress={() => dismissToast(entry().id)}
+                      class="w-5 h-5 rounded items-center justify-center hover:bg-secondary cursor-pointer"
+                    >
+                      <LucideIcon name="x" size={12} tone="muted" />
+                    </View>
+                  </Toast>
+                );
+              }}
+            </Each>
+          </ToastStack>
+        </Overlay>
       </If>
 
       {/* Modals */}
@@ -737,7 +813,6 @@ export function TradingApp(props: TradingAppProps) {
         onCancel={() => confirmClose.set(null)}
         onConfirm={(p, q) => { void executeClosePosition(p, q); }}
       />
-
     </View>
   );
 }

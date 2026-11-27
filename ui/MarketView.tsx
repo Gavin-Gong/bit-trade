@@ -4,6 +4,7 @@ import { isStale, validateOrder } from "../cfd/model";
 import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
 import { CandleChart } from "./CandleChart";
 import {
+  categorizeSymbol,
   enableLabel,
   formatClockTime,
   formatFixed,
@@ -12,17 +13,20 @@ import {
   formatSignedMoney,
   formatSpread,
   stepDecimal,
+  SYMBOL_CATEGORIES,
   symbolSubtitle,
 } from "./format";
+import type { SymbolCategory } from "./format";
+import { LucideIcon } from "./Icons";
 
 export interface MarketViewProps {
   instruments: () => MarketListing[];
   watchlist: () => MarketListing[];
+  selectedCategory: () => SymbolCategory;
   selectedSymbol: () => string;
   tickers: () => Record<string, Ticker>;
   candles: () => Candle[];
   interval: () => Interval;
-  candleSide: () => Side;
   candlesLoading: () => boolean;
   candlesError: () => string | null;
   quoteError: () => string | null;
@@ -31,9 +35,9 @@ export interface MarketViewProps {
   positions: () => Position[];
   openOrders: () => Order[];
   tradeBusy: () => boolean;
+  onSelectCategory: (category: SymbolCategory) => void;
   onSelectSymbol: (symbol: string) => void;
   onIntervalChange: (interval: Interval) => void;
-  onCandleSideChange: (side: Side) => void;
   onRetryCandles: () => void;
   onRefreshQuotes: () => void;
   onRequestOrderConfirm: (order: PlaceOrder) => void;
@@ -61,6 +65,20 @@ export function MarketView(props: MarketViewProps) {
   const quoteStale = () => {
     const t = activeTicker();
     return t !== undefined && isStale(t);
+  };
+
+  const categories = () => {
+    const hasOther = props.watchlist().some(
+      (item) => categorizeSymbol(item.symbol, item.rule?.symbolCategory) === "other",
+    );
+    return hasOther ? [...SYMBOL_CATEGORIES, { id: "other" as const, label: "其他" }] : SYMBOL_CATEGORIES;
+  };
+
+  const filteredWatchlist = () => {
+    const cat = props.selectedCategory();
+    return props.watchlist().filter(
+      (item) => categorizeSymbol(item.symbol, item.rule?.symbolCategory) === cat,
+    );
   };
 
   // Reset limit/TP/SL inputs when switching symbols so prices never leak across instruments.
@@ -118,26 +136,61 @@ export function MarketView(props: MarketViewProps) {
     limitPrice.set(source === "ask" ? t.ask1 : t.bid1);
   }
 
+  // Left Pane: Categorized Flat Watchlist (no card framing, no bid/ask dual rows)
   const watchlistSection = () => (
     <View
       testID="watchlist-panel"
-      class="rounded-xl border border-border bg-card overflow-hidden"
-      style={isWide() ? { width: 236 } : undefined}
+      class="bg-background"
+      classList={{
+        "border-r border-border": isWide(),
+        "border-b border-border": !isWide(),
+      }}
+      style={isWide() ? { width: 204 } : undefined}
     >
-      <View class="flex-row items-center justify-between px-3.5 py-2.5 border-b border-border">
-        <Text class="text-xs font-semibold text-foreground">账户 CFD 品种</Text>
-        <Text class="text-[11px] text-muted-foreground">{props.watchlist().length} 个</Text>
+      {/* Category Tabs */}
+      <View role="tablist" class="flex-row items-center border-b border-border px-1">
+        <Each of={categories()} key={(c) => c.id}>
+          {(cat) => {
+            const active = () => props.selectedCategory() === cat().id;
+            return (
+              <View
+                testID={`watchlist-cat-${cat().id}`}
+                role="tab"
+                accessibilityLabel={`${cat().label}分类`}
+                accessibilityState={{ selected: active() }}
+                onPress={() => props.onSelectCategory(cat().id)}
+                class="flex-1 items-center py-2 border-b-2 cursor-pointer transition-colors"
+                classList={{
+                  "border-primary": active(),
+                  "border-transparent hover:bg-secondary/40": !active(),
+                }}
+              >
+                <Text
+                  class="text-[11px] font-semibold"
+                  classList={{
+                    "text-foreground": active(),
+                    "text-muted-foreground": !active(),
+                  }}
+                >
+                  {cat().label}
+                </Text>
+              </View>
+            );
+          }}
+        </Each>
       </View>
-      <Scroll class="flex-1" contentClass="p-2 gap-1.5">
+
+      {/* Flat Symbol Rows */}
+      <Scroll class="flex-1">
         <If
-          when={props.watchlist().length > 0}
+          when={filteredWatchlist().length > 0}
           else={
-            <View class="p-4 items-center">
-              <Text class="text-xs text-muted-foreground">暂无可用 CFD 品种</Text>
+            <View class="py-8 px-3 items-center">
+              <Text class="text-[11px] text-muted-foreground">该分类暂无品种</Text>
             </View>
           }
         >
-          <Each of={props.watchlist()} key={(i) => i.symbol}>
+          <Each of={filteredWatchlist()} key={(i) => i.symbol}>
             {(inst) => {
               const selected = () => inst().symbol === props.selectedSymbol();
               const quote = () => props.tickers()[inst().symbol];
@@ -151,19 +204,28 @@ export function MarketView(props: MarketViewProps) {
                   accessibilityLabel={`选择品种 ${inst().symbol}`}
                   accessibilityState={{ selected: selected() }}
                   onPress={() => props.onSelectSymbol(inst().symbol)}
-                  class="rounded-lg px-3 py-2.5 border cursor-pointer transition-colors"
+                  class="flex-row items-center justify-between gap-2 px-2.5 py-2 border-b border-border/40 border-l-2 cursor-pointer transition-colors"
                   classList={{
-                    "bg-primary/10 border-primary/50": selected(),
-                    "bg-background/40 border-transparent hover:bg-secondary/60": !selected(),
+                    "border-l-primary bg-primary/10": selected(),
+                    "border-l-transparent hover:bg-secondary/40": !selected(),
                   }}
                 >
-                  <View class="flex-row items-center justify-between gap-2">
-                    <Text class="text-sm font-semibold text-foreground">{inst().symbol}</Text>
+                  <View class="min-w-0 flex-1">
+                    <Text class="text-xs font-semibold text-foreground">{inst().symbol}</Text>
+                    <Text class="text-[10px] text-muted-foreground">
+                      {symbolSubtitle(inst().rule ?? inst().symbol)}
+                    </Text>
+                  </View>
+
+                  <View class="items-end">
+                    <Text class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                      {formatFixed(quote()?.bid1, d())}
+                    </Text>
                     <If
                       when={!!inst().rule && status().tone !== "ok"}
                       else={
                         <Text
-                          class="text-[11px] font-medium"
+                          class="text-[10px] font-medium"
                           style={{ fontVariant: ["tabular-nums"] }}
                           classList={{
                             "text-emerald-500": changeNum() >= 0,
@@ -174,39 +236,16 @@ export function MarketView(props: MarketViewProps) {
                         </Text>
                       }
                     >
-                      <View
-                        class="px-1.5 py-0.5 rounded"
+                      <Text
+                        class="text-[10px] font-medium"
                         classList={{
-                          "bg-amber-500/15": status().tone === "warn",
-                          "bg-rose-500/15": status().tone === "danger",
+                          "text-amber-500": status().tone === "warn",
+                          "text-rose-500": status().tone === "danger",
                         }}
                       >
-                        <Text
-                          class="text-[10px] font-medium"
-                          classList={{
-                            "text-amber-500": status().tone === "warn",
-                            "text-rose-500": status().tone === "danger",
-                          }}
-                        >
-                          {status().text}
-                        </Text>
-                      </View>
+                        {status().text}
+                      </Text>
                     </If>
-                  </View>
-                  <If when={inst().rule}>{rule => <Text class="text-[11px] text-muted-foreground mt-0.5">{symbolSubtitle(rule())}</Text>}</If>
-                  <View class="flex-row items-center justify-between mt-2 pt-1.5 border-t border-border/50">
-                    <View>
-                      <Text class="text-[10px] text-muted-foreground">卖一 Bid</Text>
-                      <Text class="text-xs font-semibold text-rose-500" style={{ fontVariant: ["tabular-nums"] }}>
-                        {formatFixed(quote()?.bid1, d())}
-                      </Text>
-                    </View>
-                    <View class="items-end">
-                      <Text class="text-[10px] text-muted-foreground">买一 Ask</Text>
-                      <Text class="text-xs font-semibold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
-                        {formatFixed(quote()?.ask1, d())}
-                      </Text>
-                    </View>
                   </View>
                 </View>
               );
@@ -217,24 +256,32 @@ export function MarketView(props: MarketViewProps) {
     </View>
   );
 
+  // Center Pane: Flush Quote Strip + Flush Chart + Flush Positions/Orders Strip
   const centerSection = () => (
-    <View class="flex-1 gap-3 min-w-0">
-      {/* Quote Header */}
-      <View testID="quote-header" class="rounded-xl border border-border bg-card px-4 py-3 gap-2.5">
+    <View class="flex-1 min-w-0 min-h-0">
+      {/* Compact Flat Quote Header */}
+      <View testID="quote-header" class="px-3 py-1.5 border-b border-border gap-1">
         <View class="flex-row items-center justify-between flex-wrap gap-3">
-          <View class="flex-row items-center gap-2.5">
-            <Text testID="active-symbol-title" class="text-lg font-bold text-foreground">
-              {props.selectedSymbol() || "未选择品种"}
-            </Text>
-            <If when={activeInstrument()}>
-              {(inst) => {
-                const st = () => enableLabel(inst().enable);
-                return (
-                  <View class="flex-row items-center gap-2">
-                    <Text class="text-xs text-muted-foreground">{symbolSubtitle(inst())}</Text>
+          <View class="flex-row items-center flex-wrap gap-3">
+            {/* Symbol Identity */}
+            <View class="flex-row items-center gap-1.5">
+              <Text testID="active-symbol-title" class="text-sm font-bold text-foreground">
+                {props.selectedSymbol() || "未选择"}
+              </Text>
+              <If when={activeListing()}>
+                {(listing) => (
+                  <Text class="text-[11px] text-muted-foreground">
+                    {symbolSubtitle(listing().rule ?? listing().symbol)}
+                  </Text>
+                )}
+              </If>
+              <If when={activeInstrument()}>
+                {(inst) => {
+                  const st = () => enableLabel(inst().enable);
+                  return (
                     <View
                       testID="symbol-enable-badge"
-                      class="px-2 py-0.5 rounded-full"
+                      class="px-1.5 py-0.5 rounded"
                       classList={{
                         "bg-emerald-500/15": st().tone === "ok",
                         "bg-amber-500/15": st().tone === "warn",
@@ -242,7 +289,7 @@ export function MarketView(props: MarketViewProps) {
                       }}
                     >
                       <Text
-                        class="text-[11px] font-medium"
+                        class="text-[10px] font-medium"
                         classList={{
                           "text-emerald-500": st().tone === "ok",
                           "text-amber-500": st().tone === "warn",
@@ -252,112 +299,119 @@ export function MarketView(props: MarketViewProps) {
                         {st().text}
                       </Text>
                     </View>
-                  </View>
-                );
-              }}
-            </If>
+                  );
+                }}
+              </If>
+            </View>
+
+            <View class="w-px h-5 bg-border/70" />
+
+            {/* Live Quote Metrics */}
+            <View class="flex-row items-center flex-wrap gap-4">
+              <View>
+                <Text class="text-[10px] text-muted-foreground">卖出价</Text>
+                <Text testID="quote-bid1" class="text-sm font-bold text-rose-500" style={{ fontVariant: ["tabular-nums"] }}>
+                  {formatFixed(activeTicker()?.bid1, activeDigits())}
+                </Text>
+              </View>
+              <View>
+                <Text class="text-[10px] text-muted-foreground">买入价</Text>
+                <Text testID="quote-ask1" class="text-sm font-bold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
+                  {formatFixed(activeTicker()?.ask1, activeDigits())}
+                </Text>
+              </View>
+              <View>
+                <Text class="text-[10px] text-muted-foreground">点差</Text>
+                <Text class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                  {formatSpread(activeTicker(), activeInstrument())}
+                </Text>
+              </View>
+              <View>
+                <Text class="text-[10px] text-muted-foreground">24h 高 / 低</Text>
+                <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                  {formatFixed(activeTicker()?.highPrice, activeDigits())} / {formatFixed(activeTicker()?.lowPrice, activeDigits())}
+                </Text>
+              </View>
+              <View>
+                <Text class="text-[10px] text-muted-foreground">24h 涨跌</Text>
+                <Text
+                  class="text-xs font-semibold"
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  classList={{
+                    "text-emerald-500": Number(activeTicker()?.bidOpenPriceChange ?? "0") >= 0,
+                    "text-rose-500": Number(activeTicker()?.bidOpenPriceChange ?? "0") < 0,
+                  }}
+                >
+                  {formatPercent(activeTicker()?.bidOpenPriceChange)}
+                </Text>
+              </View>
+            </View>
           </View>
 
           <View class="flex-row items-center gap-2">
             <If when={props.offline() || quoteStale()}>
-              <View testID="stale-quote-badge" class="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/40">
-                <Text class="text-xs font-semibold text-amber-500">
+              <View testID="stale-quote-badge" class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35">
+                <Text class="text-[11px] font-semibold text-amber-500">
                   {props.offline() ? "断网 · 行情已过期" : "报价已过期 · 请刷新"}
                 </Text>
               </View>
             </If>
-            <Text testID="quote-time-text" class="text-xs text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-              报价时间 {formatClockTime(activeTicker()?.quoteTime)}
-            </Text>
-          </View>
-        </View>
-
-        <View class="flex-row items-center flex-wrap gap-5 pt-1 border-t border-border/60">
-          <View class="gap-0.5">
-            <Text class="text-[11px] text-muted-foreground">卖出价 (Bid1)</Text>
-            <Text testID="quote-bid1" class="text-lg font-bold text-rose-500" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatFixed(activeTicker()?.bid1, activeDigits())}
-            </Text>
-          </View>
-          <View class="gap-0.5">
-            <Text class="text-[11px] text-muted-foreground">买入价 (Ask1)</Text>
-            <Text testID="quote-ask1" class="text-lg font-bold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatFixed(activeTicker()?.ask1, activeDigits())}
-            </Text>
-          </View>
-          <View class="gap-0.5">
-            <Text class="text-[11px] text-muted-foreground">点差 (Spread)</Text>
-            <Text class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatSpread(activeTicker(), activeInstrument())}
-            </Text>
-          </View>
-          <View class="gap-0.5">
-            <Text class="text-[11px] text-muted-foreground">24h 最高 / 最低</Text>
-            <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatFixed(activeTicker()?.highPrice, activeDigits())} / {formatFixed(activeTicker()?.lowPrice, activeDigits())}
-            </Text>
-          </View>
-          <View class="gap-0.5">
-            <Text class="text-[11px] text-muted-foreground">24h 涨跌</Text>
-            <Text
-              class="text-xs font-semibold"
-              style={{ fontVariant: ["tabular-nums"] }}
-              classList={{
-                "text-emerald-500": Number(activeTicker()?.bidOpenPriceChange ?? "0") >= 0,
-                "text-rose-500": Number(activeTicker()?.bidOpenPriceChange ?? "0") < 0,
-              }}
-            >
-              {formatPercent(activeTicker()?.bidOpenPriceChange)}
+            <Text testID="quote-time-text" class="text-[11px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+              {formatClockTime(activeTicker()?.quoteTime)}
             </Text>
           </View>
         </View>
 
         <If when={props.quoteError()}>
           {(err) => (
-            <View class="flex-row items-center justify-between rounded-md bg-rose-500/10 border border-rose-500/30 px-3 py-1.5">
-              <Text class="text-xs text-rose-500">行情更新异常（保留最后报价）：{err()}</Text>
-              <View role="button" onPress={props.onRefreshQuotes} class="px-2 py-0.5 rounded bg-rose-500/20 cursor-pointer">
-                <Text class="text-xs font-medium text-rose-500">重试</Text>
+            <View class="flex-row items-center justify-between rounded bg-rose-500/10 px-2.5 py-1">
+              <Text class="text-[11px] text-rose-500">行情更新异常：{err()}</Text>
+              <View
+                role="button"
+                tooltip="重试获取行情"
+                accessibilityLabel="重试获取行情"
+                onPress={props.onRefreshQuotes}
+                class="w-5 h-5 rounded items-center justify-center hover:bg-rose-500/20 cursor-pointer"
+              >
+                <LucideIcon name="refresh-cw" size={12} tone="rose" />
               </View>
             </View>
           )}
         </If>
       </View>
 
-      {/* Candlestick Chart */}
+      {/* Flush Candlestick Chart */}
       <CandleChart
         symbol={props.selectedSymbol}
         instrument={activeListing}
         ticker={activeTicker}
         candles={props.candles}
         interval={props.interval}
-        side={props.candleSide}
         loading={props.candlesLoading}
         error={props.candlesError}
         onIntervalChange={props.onIntervalChange}
-        onSideChange={props.onCandleSideChange}
         onRetry={props.onRetryCandles}
       />
 
-      {/* Compact Current-Symbol Positions & Open Orders Strip */}
-      <View class="rounded-xl border border-border bg-card overflow-hidden">
-        <View class="flex-row items-center justify-between px-3.5 py-2 border-b border-border">
-          <View class="flex-row items-center gap-2">
+      {/* Flush Current-Symbol Positions & Open Orders Strip */}
+      <View class="border-t border-border bg-background">
+        <View class="flex-row items-center justify-between px-3 border-b border-border/60">
+          <View class="flex-row items-center gap-3">
             <View
               testID="market-subtab-positions"
               role="tab"
               accessibilityState={{ selected: bottomTab() === "positions" }}
               onPress={() => bottomTab.set("positions")}
-              class="px-2.5 py-1 rounded-md cursor-pointer"
+              class="py-1.5 border-b-2 cursor-pointer"
               classList={{
-                "bg-primary/15": bottomTab() === "positions",
-                "hover:bg-secondary/70": bottomTab() !== "positions",
+                "border-primary": bottomTab() === "positions",
+                "border-transparent": bottomTab() !== "positions",
               }}
             >
               <Text
-                class="text-xs font-semibold"
+                class="text-[11px] font-semibold"
                 classList={{
-                  "text-primary": bottomTab() === "positions",
+                  "text-foreground": bottomTab() === "positions",
                   "text-muted-foreground": bottomTab() !== "positions",
                 }}
               >
@@ -369,16 +423,16 @@ export function MarketView(props: MarketViewProps) {
               role="tab"
               accessibilityState={{ selected: bottomTab() === "orders" }}
               onPress={() => bottomTab.set("orders")}
-              class="px-2.5 py-1 rounded-md cursor-pointer"
+              class="py-1.5 border-b-2 cursor-pointer"
               classList={{
-                "bg-primary/15": bottomTab() === "orders",
-                "hover:bg-secondary/70": bottomTab() !== "orders",
+                "border-primary": bottomTab() === "orders",
+                "border-transparent": bottomTab() !== "orders",
               }}
             >
               <Text
-                class="text-xs font-semibold"
+                class="text-[11px] font-semibold"
                 classList={{
-                  "text-primary": bottomTab() === "orders",
+                  "text-foreground": bottomTab() === "orders",
                   "text-muted-foreground": bottomTab() !== "orders",
                 }}
               >
@@ -388,27 +442,27 @@ export function MarketView(props: MarketViewProps) {
           </View>
           <View
             role="button"
+            tooltip={bottomTab() === "positions" ? "查看全部持仓" : "进入订单页"}
+            accessibilityLabel={bottomTab() === "positions" ? "查看全部持仓" : "进入订单页"}
             onPress={() => props.onNavigateTab(bottomTab() === "positions" ? "account" : "orders")}
-            class="px-2 py-1 rounded hover:bg-secondary cursor-pointer"
+            class="w-6 h-6 rounded items-center justify-center hover:bg-secondary cursor-pointer"
           >
-            <Text class="text-xs text-muted-foreground">
-              {bottomTab() === "positions" ? "查看全部持仓 →" : "进入订单页 →"}
-            </Text>
+            <LucideIcon name="arrow-up-right" size={13} tone="muted" />
           </View>
         </View>
 
-        <View class="p-3 min-h-[84px]">
+        <View class="min-h-[72px] max-h-[132px]">
           <If
             when={bottomTab() === "positions"}
             else={
               <If
                 when={symbolOrders().length > 0}
-                else={<Text class="text-xs text-muted-foreground py-3 text-center">当前品种暂无挂单</Text>}
+                else={<Text class="text-[11px] text-muted-foreground py-5 text-center">当前品种暂无挂单</Text>}
               >
-                <View class="gap-1.5">
+                <Scroll class="flex-1">
                   <Each of={symbolOrders()} key={(o) => o.orderId}>
                     {(o) => (
-                      <View class="flex-row items-center justify-between gap-2 rounded-lg bg-muted/35 px-3 py-2">
+                      <View class="flex-row items-center justify-between gap-2 px-3 py-1.5 border-b border-border/40 hover:bg-secondary/30">
                         <View class="flex-row items-center gap-2.5 flex-wrap">
                           <Text class="text-xs font-semibold text-foreground">{o().symbol}</Text>
                           <Text
@@ -423,39 +477,41 @@ export function MarketView(props: MarketViewProps) {
                           <Text class="text-xs text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                             {o().qty} 手 @ {o().price}
                           </Text>
-                          <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                          <Text class="text-[10px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                             {o().orderId} / {o().trxId}
                           </Text>
                         </View>
                         <View
                           testID={`quick-cancel-${o().orderId}`}
                           role="button"
+                          tooltip="撤销挂单"
+                          accessibilityLabel={`撤单 ${o().orderId}`}
                           accessibilityState={{ disabled: props.tradeBusy() }}
                           onPress={() => {
                             if (!props.tradeBusy()) props.onRequestCancelOrder(o());
                           }}
-                          class="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 cursor-pointer"
+                          class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 cursor-pointer"
                           classList={{ "opacity-40": props.tradeBusy() }}
                         >
-                          <Text class="text-xs font-medium text-rose-500">撤单</Text>
+                          <Text class="text-[11px] font-medium text-rose-500">撤单</Text>
                         </View>
                       </View>
                     )}
                   </Each>
-                </View>
+                </Scroll>
               </If>
             }
           >
             <If
               when={symbolPositions().length > 0}
-              else={<Text class="text-xs text-muted-foreground py-3 text-center">当前品种暂无持仓</Text>}
+              else={<Text class="text-[11px] text-muted-foreground py-5 text-center">当前品种暂无持仓</Text>}
             >
-              <View class="gap-1.5">
+              <Scroll class="flex-1">
                 <Each of={symbolPositions()} key={(p) => p.positionId}>
                   {(p) => (
-                    <View class="flex-row items-center justify-between gap-2 rounded-lg bg-muted/35 px-3 py-2">
+                    <View class="flex-row items-center justify-between gap-2 px-3 py-1.5 border-b border-border/40 hover:bg-secondary/30">
                       <View class="flex-row items-center gap-2.5 flex-wrap">
-                        <Text class="text-[11px] font-medium text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                        <Text class="text-[10px] font-medium text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                           #{p().positionId}
                         </Text>
                         <Text class="text-xs font-semibold text-foreground">{p().symbol}</Text>
@@ -485,19 +541,21 @@ export function MarketView(props: MarketViewProps) {
                       <View
                         testID={`quick-close-${p().positionId}`}
                         role="button"
+                        tooltip="市价平仓"
+                        accessibilityLabel={`平仓 ${p().positionId}`}
                         accessibilityState={{ disabled: props.tradeBusy() }}
                         onPress={() => {
                           if (!props.tradeBusy()) props.onRequestClosePosition(p());
                         }}
-                        class="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer"
+                        class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer"
                         classList={{ "opacity-40": props.tradeBusy() }}
                       >
-                        <Text class="text-xs font-medium text-amber-500">平仓</Text>
+                        <Text class="text-[11px] font-medium text-amber-500">平仓</Text>
                       </View>
                     </View>
                   )}
                 </Each>
-              </View>
+              </Scroll>
             </If>
           </If>
         </View>
@@ -505,40 +563,45 @@ export function MarketView(props: MarketViewProps) {
     </View>
   );
 
+  // Right Pane: Flat Compact Order Ticket (no outer card, no inner sub-card)
   const ticketSection = () => (
     <View
       testID="order-ticket"
-      class="rounded-xl border border-border bg-card overflow-hidden"
-      style={isWide() ? { width: 316 } : undefined}
+      class="bg-background"
+      classList={{
+        "border-l border-border": isWide(),
+        "border-t border-border": !isWide(),
+      }}
+      style={isWide() ? { width: 272 } : undefined}
     >
-      <View class="flex-row items-center justify-between px-4 py-2.5 border-b border-border">
-        <Text class="text-xs font-semibold text-foreground">下单面板</Text>
+      <View class="flex-row items-center justify-between px-3 py-2 border-b border-border">
+        <Text class="text-xs font-semibold text-foreground">下单</Text>
         <Text class="text-xs font-semibold text-primary">{props.selectedSymbol() || "--"}</Text>
       </View>
 
-      <Scroll class="flex-1" contentClass="p-4 gap-3.5">
-        {/* Buy / Sell Direction Cards */}
-        <View class="flex-row gap-2">
+      <Scroll class="flex-1" contentClass="p-3 gap-2.5">
+        {/* Buy / Sell Direction Toggle */}
+        <View class="flex-row gap-1.5">
           <View
             testID="side-buy-btn"
             role="button"
             accessibilityLabel="买入方向"
             accessibilityState={{ selected: side() === "buy" }}
             onPress={() => side.set("buy")}
-            class="flex-1 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors"
+            class="flex-1 rounded-md border px-2.5 py-2 cursor-pointer transition-colors"
             classList={{
               "bg-emerald-600 border-emerald-500": side() === "buy",
-              "bg-background/50 border-border hover:bg-secondary/60": side() !== "buy",
+              "bg-secondary/40 border-border hover:bg-secondary": side() !== "buy",
             }}
           >
             <Text
-              class="text-xs font-semibold"
+              class="text-[11px] font-semibold"
               classList={{ "text-white": side() === "buy", "text-emerald-500": side() !== "buy" }}
             >
               买入 / 做多
             </Text>
             <Text
-              class="text-sm font-bold mt-0.5"
+              class="text-xs font-bold mt-0.5"
               style={{ fontVariant: ["tabular-nums"] }}
               classList={{ "text-white": side() === "buy", "text-foreground": side() !== "buy" }}
             >
@@ -552,20 +615,20 @@ export function MarketView(props: MarketViewProps) {
             accessibilityLabel="卖出方向"
             accessibilityState={{ selected: side() === "sell" }}
             onPress={() => side.set("sell")}
-            class="flex-1 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors"
+            class="flex-1 rounded-md border px-2.5 py-2 cursor-pointer transition-colors"
             classList={{
               "bg-rose-600 border-rose-500": side() === "sell",
-              "bg-background/50 border-border hover:bg-secondary/60": side() !== "sell",
+              "bg-secondary/40 border-border hover:bg-secondary": side() !== "sell",
             }}
           >
             <Text
-              class="text-xs font-semibold"
+              class="text-[11px] font-semibold"
               classList={{ "text-white": side() === "sell", "text-rose-500": side() !== "sell" }}
             >
               卖出 / 做空
             </Text>
             <Text
-              class="text-sm font-bold mt-0.5"
+              class="text-xs font-bold mt-0.5"
               style={{ fontVariant: ["tabular-nums"] }}
               classList={{ "text-white": side() === "sell", "text-foreground": side() !== "sell" }}
             >
@@ -575,18 +638,18 @@ export function MarketView(props: MarketViewProps) {
         </View>
 
         {/* Order Type Toggle */}
-        <View class="flex-row rounded-lg bg-secondary/70 p-1 gap-1">
+        <View class="flex-row rounded-md bg-secondary/70 p-0.5 gap-0.5">
           <View
             testID="type-market-btn"
             role="button"
             accessibilityLabel="市价单"
             accessibilityState={{ selected: orderType() === "market" }}
             onPress={() => orderType.set("market")}
-            class="flex-1 py-1.5 rounded-md items-center cursor-pointer"
-            classList={{ "bg-card": orderType() === "market" }}
+            class="flex-1 py-1 rounded-[5px] items-center cursor-pointer"
+            classList={{ "bg-background": orderType() === "market" }}
           >
             <Text
-              class="text-xs font-semibold"
+              class="text-[11px] font-semibold"
               classList={{
                 "text-foreground": orderType() === "market",
                 "text-muted-foreground": orderType() !== "market",
@@ -606,11 +669,11 @@ export function MarketView(props: MarketViewProps) {
                 fillLimitFromQuote(side() === "buy" ? "bid" : "ask");
               }
             }}
-            class="flex-1 py-1.5 rounded-md items-center cursor-pointer"
-            classList={{ "bg-card": orderType() === "limit" }}
+            class="flex-1 py-1 rounded-[5px] items-center cursor-pointer"
+            classList={{ "bg-background": orderType() === "limit" }}
           >
             <Text
-              class="text-xs font-semibold"
+              class="text-[11px] font-semibold"
               classList={{
                 "text-foreground": orderType() === "limit",
                 "text-muted-foreground": orderType() !== "limit",
@@ -623,12 +686,12 @@ export function MarketView(props: MarketViewProps) {
 
         {/* Limit Price Input */}
         <If when={orderType() === "limit"}>
-          <View class="gap-1.5">
+          <View class="gap-1">
             <View class="flex-row items-center justify-between">
-              <Text class="text-xs font-medium text-foreground">委托价格</Text>
+              <Text class="text-[11px] font-medium text-foreground">委托价格</Text>
               <If when={activeInstrument()}>
                 {(inst) => (
-                  <Text class="text-[11px] text-muted-foreground">最小变动 {inst().tickSize}</Text>
+                  <Text class="text-[10px] text-muted-foreground">步进 {inst().tickSize}</Text>
                 )}
               </If>
             </View>
@@ -638,50 +701,51 @@ export function MarketView(props: MarketViewProps) {
               onChange={(e) => limitPrice.set(e.value)}
               placeholder="输入限价价格"
               keyboardType="decimal-pad"
-              class="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
               style={{ fontVariant: ["tabular-nums"] }}
             />
-            <View class="flex-row gap-1.5">
+            <View class="flex-row gap-1">
               <View
                 role="button"
                 onPress={() => fillLimitFromQuote("bid")}
-                class="flex-1 py-1 rounded border border-border bg-secondary/50 hover:bg-secondary items-center cursor-pointer"
+                class="flex-1 py-0.5 rounded border border-border/80 bg-secondary/40 hover:bg-secondary items-center cursor-pointer"
               >
-                <Text class="text-[11px] text-muted-foreground">卖一 {formatFixed(activeTicker()?.bid1, activeDigits())}</Text>
+                <Text class="text-[10px] text-muted-foreground">卖价 {formatFixed(activeTicker()?.bid1, activeDigits())}</Text>
               </View>
               <View
                 role="button"
                 onPress={() => fillLimitFromQuote("ask")}
-                class="flex-1 py-1 rounded border border-border bg-secondary/50 hover:bg-secondary items-center cursor-pointer"
+                class="flex-1 py-0.5 rounded border border-border/80 bg-secondary/40 hover:bg-secondary items-center cursor-pointer"
               >
-                <Text class="text-[11px] text-muted-foreground">买一 {formatFixed(activeTicker()?.ask1, activeDigits())}</Text>
+                <Text class="text-[10px] text-muted-foreground">买价 {formatFixed(activeTicker()?.ask1, activeDigits())}</Text>
               </View>
             </View>
           </View>
         </If>
 
         {/* Quantity Input */}
-        <View class="gap-1.5">
+        <View class="gap-1">
           <View class="flex-row items-center justify-between">
-            <Text class="text-xs font-medium text-foreground">委托手数 (Lots)</Text>
+            <Text class="text-[11px] font-medium text-foreground">委托手数</Text>
             <If when={activeInstrument()}>
               {(inst) => (
-                <Text class="text-[11px] text-muted-foreground">
+                <Text class="text-[10px] text-muted-foreground">
                   {inst().minVolume}–{inst().maxVolume} · 步长 {inst().stepVolume}
                 </Text>
               )}
             </If>
           </View>
-          <View class="flex-row items-center gap-1.5">
+          <View class="flex-row items-center gap-1">
             <If when={activeInstrument()}>{inst => (
               <View
                 testID="qty-dec-btn"
                 role="button"
+                tooltip="减少一个步长"
                 accessibilityLabel="减少手数"
                 onPress={() => qty.set(stepDecimal(qty(), inst().stepVolume, -1, inst().minVolume, inst().maxVolume))}
-                class="w-9 h-9 rounded-md border border-input bg-secondary/60 hover:bg-secondary items-center justify-center cursor-pointer"
+                class="w-8 h-8 rounded-md border border-input bg-secondary/50 hover:bg-secondary items-center justify-center cursor-pointer"
               >
-                <Text class="text-sm font-bold text-foreground">−</Text>
+                <LucideIcon name="minus" size={13} tone="foreground" />
               </View>
             )}</If>
             <Input
@@ -690,28 +754,29 @@ export function MarketView(props: MarketViewProps) {
               onChange={(e) => qty.set(e.value)}
               placeholder="0.10"
               keyboardType="decimal-pad"
-              class="flex-1 h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              class="flex-1 h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
               style={{ fontVariant: ["tabular-nums"] }}
             />
             <If when={activeInstrument()}>{inst => (
               <View
                 testID="qty-inc-btn"
                 role="button"
+                tooltip="增加一个步长"
                 accessibilityLabel="增加手数"
                 onPress={() => qty.set(stepDecimal(qty(), inst().stepVolume, 1, inst().minVolume, inst().maxVolume))}
-                class="w-9 h-9 rounded-md border border-input bg-secondary/60 hover:bg-secondary items-center justify-center cursor-pointer"
+                class="w-8 h-8 rounded-md border border-input bg-secondary/50 hover:bg-secondary items-center justify-center cursor-pointer"
               >
-                <Text class="text-sm font-bold text-foreground">+</Text>
+                <LucideIcon name="plus" size={13} tone="foreground" />
               </View>
             )}</If>
           </View>
-          <View class="flex-row gap-1.5">
+          <View class="flex-row gap-1">
             {LOT_PRESETS.map((preset) => (
               <View
                 testID={`lot-preset-${preset}`}
                 role="button"
                 onPress={() => qty.set(preset)}
-                class="flex-1 py-1 rounded border border-border bg-secondary/40 hover:bg-secondary items-center cursor-pointer"
+                class="flex-1 py-0.5 rounded border border-border/80 bg-secondary/35 hover:bg-secondary items-center cursor-pointer"
                 classList={{ "border-primary bg-primary/10": qty() === preset }}
               >
                 <Text class="text-[11px] font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
@@ -723,54 +788,54 @@ export function MarketView(props: MarketViewProps) {
         </View>
 
         {/* Optional TP / SL */}
-        <View class="gap-2 pt-2 border-t border-border/60">
+        <View class="gap-1.5 pt-2 border-t border-border/60">
           <View class="flex-row items-center justify-between">
-            <Text class="text-xs font-medium text-foreground">止盈 / 止损（选填）</Text>
+            <Text class="text-[11px] font-medium text-foreground">止盈 / 止损</Text>
             <If when={activeInstrument()}>
               {(inst) => (
-                <Text class="text-[11px] text-muted-foreground">最小距离 {inst().stopLevel} 点</Text>
+                <Text class="text-[10px] text-muted-foreground">最小 {inst().stopLevel} 点</Text>
               )}
             </If>
           </View>
-          <View class="flex-row gap-2">
-            <View class="flex-1 gap-1">
-              <Text class="text-[11px] text-muted-foreground">止盈 (TP)</Text>
+          <View class="flex-row gap-1.5">
+            <View class="flex-1 gap-0.5">
+              <Text class="text-[10px] text-muted-foreground">止盈 (TP)</Text>
               <Input
                 testID="order-tp-input"
                 value={takeProfit()}
                 onChange={(e) => takeProfit.set(e.value)}
                 placeholder="可选"
                 keyboardType="decimal-pad"
-                class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+                class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                 style={{ fontVariant: ["tabular-nums"] }}
               />
             </View>
-            <View class="flex-1 gap-1">
-              <Text class="text-[11px] text-muted-foreground">止损 (SL)</Text>
+            <View class="flex-1 gap-0.5">
+              <Text class="text-[10px] text-muted-foreground">止损 (SL)</Text>
               <Input
                 testID="order-sl-input"
                 value={stopLoss()}
                 onChange={(e) => stopLoss.set(e.value)}
                 placeholder="可选"
                 keyboardType="decimal-pad"
-                class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+                class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                 style={{ fontVariant: ["tabular-nums"] }}
               />
             </View>
           </View>
         </View>
 
-        {/* Margin Context */}
-        <View class="rounded-lg bg-muted/40 border border-border/70 px-3 py-2.5 gap-1.5">
+        {/* Flat Margin Context */}
+        <View class="pt-2 border-t border-border/60 gap-1">
           <View class="flex-row items-center justify-between">
-            <Text class="text-xs text-muted-foreground">可用保证金</Text>
-            <Text testID="ticket-margin-free" class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text class="text-[11px] text-muted-foreground">可用保证金</Text>
+            <Text testID="ticket-margin-free" class="text-[11px] font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
               {props.funds() ? `${formatMoney(props.funds()!.marginFree)} ${props.funds()!.currency}` : "--"}
             </Text>
           </View>
           <View class="flex-row items-center justify-between">
-            <Text class="text-xs text-muted-foreground">合约乘数</Text>
-            <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text class="text-[11px] text-muted-foreground">合约乘数</Text>
+            <Text class="text-[11px] font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
               {activeInstrument()?.contractSize ?? "--"}
             </Text>
           </View>
@@ -779,8 +844,8 @@ export function MarketView(props: MarketViewProps) {
         {/* Validation Hint */}
         <If when={orderValidation()}>
           {(msg) => (
-            <View testID="order-validation-error" class="rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">
-              <Text class="text-xs text-amber-500">{msg()}</Text>
+            <View testID="order-validation-error" class="rounded bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5">
+              <Text class="text-[11px] text-amber-500">{msg()}</Text>
             </View>
           )}
         </If>
@@ -796,14 +861,14 @@ export function MarketView(props: MarketViewProps) {
             const draft = buildDraftOrder();
             if (draft) props.onRequestOrderConfirm(draft);
           }}
-          class="h-10 rounded-lg items-center justify-center cursor-pointer transition-colors"
+          class="h-9 rounded-md items-center justify-center cursor-pointer transition-colors"
           classList={{
             "bg-emerald-600 hover:bg-emerald-500": side() === "buy",
             "bg-rose-600 hover:bg-rose-500": side() === "sell",
             "opacity-45": orderValidation() !== null || props.tradeBusy(),
           }}
         >
-          <Text class="text-sm font-semibold text-white">
+          <Text class="text-xs font-semibold text-white">
             {side() === "buy"
               ? orderType() === "market" ? "市价买入" : "提交限价买单"
               : orderType() === "market" ? "市价卖出" : "提交限价卖单"}
@@ -817,14 +882,14 @@ export function MarketView(props: MarketViewProps) {
     <If
       when={isWide()}
       else={
-        <Scroll class="flex-1" contentClass="p-3 gap-3">
+        <Scroll class="flex-1">
           {watchlistSection()}
           {centerSection()}
           {ticketSection()}
         </Scroll>
       }
     >
-      <View class="flex-1 flex-row gap-3 p-3 min-h-0">
+      <View class="flex-1 flex-row min-h-0">
         {watchlistSection()}
         {centerSection()}
         {ticketSection()}

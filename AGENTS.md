@@ -10,7 +10,7 @@ This repository contains a minimal NSH app written in TypeScript/TSX.
 - `tsconfig.json`: project configuration extending NSH-generated TypeScript settings.
 - `.nsh/`: generated declarations, configuration, and build output; ignored by Git.
 
-Source and tests currently live at the repository root. Keep related tests alongside new modules. No dedicated assets directory exists yet.
+Source and tests currently live at the repository root. Keep related tests alongside new modules. App icon assets live in `assets/` (`assets/icon.svg` editable vector source and `assets/icon.png` 1024×1024 packaged icon referenced by `nsh.json`).
 
 ## Build, Test, and Development Commands
 
@@ -23,6 +23,7 @@ Install the `nsh` CLI and run commands from the repository root:
 - `nsh test App.test.tsx`: run the existing interaction test.
 - `nsh build`: bundle the app into `.nsh/out`.
 - `nsh build --release`: produce a minified build without debug information.
+- `./scripts/install-macos.sh`: build a release macOS app and install it to `/Applications`; pass another directory as the first argument to change the destination.
 
 ## Coding Style & Naming Conventions
 

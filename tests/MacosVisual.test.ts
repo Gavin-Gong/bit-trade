@@ -45,6 +45,8 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   await app.press("id:confirm-order-submit");
   await app.waitFor("id:order-confirm-dialog", { state: "gone" });
   await app.waitFor("id:status-notice");
+  await app.wait(150);
+  await snap(app, "02b-market-toast-dark.png");
 
   await app.press("id:type-market-btn");
   await app.clear("id:order-tp-input");
@@ -101,6 +103,8 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   await edge.press("id:confirm-order-submit");
   await edge.waitFor("id:order-confirm-dialog", { state: "gone" });
   expect(edge.enabled("id:submit-order-btn")).toBe(true);
+  await edge.press("id:watchlist-cat-forex");
+  await edge.waitFor("id:symbol-item-EURUSD");
   await edge.press("id:symbol-item-EURUSD");
   await edge.waitFor("id:stale-quote-badge");
   await edge.wait(150);

@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { effect, Keyboard, signal, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { decimal, units, validateClose } from "../cfd/model";
 import type { Instrument, Order, PlaceOrder, Position } from "../cfd/model";
@@ -23,87 +23,76 @@ export function OrderConfirmDialog(props: OrderConfirmDialogProps) {
       onOpenChange={(e) => {
         if (!e.open && !props.busy()) props.onCancel();
       }}
+      onClose={() => Keyboard.dismiss()}
       backdropClass="bg-black/60"
-      class="w-[400px] max-w-[92%] rounded-xl border border-border bg-card p-5 gap-4"
+      class="w-[360px] max-w-[92%] rounded-xl border border-border bg-card p-4 gap-3"
       style={{ margin: "auto", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
     >
       <If when={props.order()}>
         {(o) => {
           const isBuy = () => o().side === "buy";
           return (
-            <View class="gap-4">
-              <View class="gap-1">
-                <Text class="text-base font-semibold text-foreground">确认提交 CFD 订单</Text>
-                <Text class="text-xs text-muted-foreground">
-                  请确认品种、方向、手数与价格。
+            <View class="gap-3">
+              <View class="gap-0.5">
+                <Text class="text-sm font-semibold text-foreground">确认提交 CFD 订单</Text>
+                <Text class="text-[11px] text-muted-foreground">
+                  请核对品种、方向、手数与价格。
                 </Text>
               </View>
 
-              <View class="rounded-lg border border-border bg-muted/35 p-3.5 gap-2.5">
+              <View class="border-y border-border/70 py-2.5 gap-1.5">
                 <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">品种代码</Text>
-                  <Text testID="confirm-symbol" class="text-sm font-semibold text-foreground">
+                  <Text class="text-[11px] text-muted-foreground">品种</Text>
+                  <Text testID="confirm-symbol" class="text-xs font-semibold text-foreground">
                     {o().symbol}
                   </Text>
                 </View>
                 <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">交易方向</Text>
-                  <View
-                    class="px-2 py-0.5 rounded"
+                  <Text class="text-[11px] text-muted-foreground">方向</Text>
+                  <Text
+                    class="text-xs font-semibold"
                     classList={{
-                      "bg-emerald-500/15": isBuy(),
-                      "bg-rose-500/15": !isBuy(),
+                      "text-emerald-500": isBuy(),
+                      "text-rose-500": !isBuy(),
                     }}
                   >
-                    <Text
-                      class="text-xs font-semibold"
-                      classList={{
-                        "text-emerald-500": isBuy(),
-                        "text-rose-500": !isBuy(),
-                      }}
-                    >
-                      {isBuy() ? "买入 / 做多" : "卖出 / 做空"}
-                    </Text>
-                  </View>
-                </View>
-                <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">订单类型</Text>
-                  <Text class="text-xs font-medium text-foreground">
-                    {o().orderType === "market" ? "市价单 (Market)" : "限价单 (Limit)"}
+                    {isBuy() ? "买入 / 做多" : "卖出 / 做空"}
                   </Text>
                 </View>
                 <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">委托数量</Text>
-                  <Text class="text-sm font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                  <Text class="text-[11px] text-muted-foreground">类型</Text>
+                  <Text class="text-xs font-medium text-foreground">
+                    {o().orderType === "market" ? "市价单" : "限价单"}
+                  </Text>
+                </View>
+                <View class="flex-row items-center justify-between">
+                  <Text class="text-[11px] text-muted-foreground">委托数量</Text>
+                  <Text class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                     {o().qty} 手
                   </Text>
                 </View>
                 <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">委托价格</Text>
-                  <Text class="text-sm font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                  <Text class="text-[11px] text-muted-foreground">委托价格</Text>
+                  <Text class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                     {o().orderType === "limit" ? o().price : `市价 (参考 ${props.referencePrice()})`}
                   </Text>
                 </View>
-                <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">止盈 (TP)</Text>
-                  <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                    {o().takeProfit ?? "未设置"}
-                  </Text>
-                </View>
-                <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">止损 (SL)</Text>
-                  <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                    {o().stopLoss ?? "未设置"}
-                  </Text>
-                </View>
+                <If when={!!o().takeProfit || !!o().stopLoss}>
+                  <View class="flex-row items-center justify-between">
+                    <Text class="text-[11px] text-muted-foreground">止盈 / 止损</Text>
+                    <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                      {o().takeProfit ?? "--"} / {o().stopLoss ?? "--"}
+                    </Text>
+                  </View>
+                </If>
               </View>
 
-              <View class="flex-row items-center justify-end gap-2.5">
+              <View class="flex-row items-center justify-end gap-2">
                 <View
                   testID="confirm-order-cancel"
                   role="button"
                   onPress={() => { if (!props.busy()) props.onCancel(); }}
-                  class="px-4 py-2 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
+                  class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
                 >
                   <Text class="text-xs font-medium text-foreground">取消</Text>
                 </View>
@@ -112,7 +101,7 @@ export function OrderConfirmDialog(props: OrderConfirmDialogProps) {
                   role="button"
                   accessibilityState={{ disabled: props.busy() }}
                   onPress={() => { if (!props.busy()) props.onConfirm(); }}
-                  class="px-4 py-2 rounded-md cursor-pointer"
+                  class="px-3.5 py-1.5 rounded-md cursor-pointer"
                   classList={{
                     "bg-emerald-600 hover:bg-emerald-500": isBuy(),
                     "bg-rose-600 hover:bg-rose-500": !isBuy(),
@@ -120,7 +109,7 @@ export function OrderConfirmDialog(props: OrderConfirmDialogProps) {
                   }}
                 >
                   <Text class="text-xs font-semibold text-white">
-                    {props.busy() ? "正在提交..." : isBuy() ? "确认买入下单" : "确认卖出下单"}
+                    {props.busy() ? "正在提交..." : isBuy() ? "确认买入" : "确认卖出"}
                   </Text>
                 </View>
               </View>
@@ -150,51 +139,52 @@ export function CancelConfirmDialog(props: CancelConfirmDialogProps) {
       onOpenChange={(e) => {
         if (!e.open && !props.busy()) props.onCancel();
       }}
+      onClose={() => Keyboard.dismiss()}
       backdropClass="bg-black/60"
-      class="w-[380px] max-w-[92%] rounded-xl border border-border bg-card p-5 gap-4"
+      class="w-[350px] max-w-[92%] rounded-xl border border-border bg-card p-4 gap-3"
       style={{ margin: "auto", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
     >
       <If when={props.order()}>
         {(o) => (
-          <View class="gap-4">
-            <View class="gap-1">
-              <Text class="text-base font-semibold text-foreground">确认撤销挂单</Text>
-              <Text class="text-xs text-muted-foreground">
-                按交易所订单号执行单笔撤单；若订单此时已成交，将返回最新成交状态。
+          <View class="gap-3">
+            <View class="gap-0.5">
+              <Text class="text-sm font-semibold text-foreground">确认撤销挂单</Text>
+              <Text class="text-[11px] text-muted-foreground">
+                按交易所订单号执行单笔撤单；若此时已成交将返回最新状态。
               </Text>
             </View>
 
-            <View class="rounded-lg border border-border bg-muted/35 p-3.5 gap-2">
+            <View class="border-y border-border/70 py-2.5 gap-1.5">
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">品种</Text>
+                <Text class="text-[11px] text-muted-foreground">品种</Text>
                 <Text class="text-xs font-semibold text-foreground">{o().symbol}</Text>
               </View>
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">订单号 (orderId)</Text>
+                <Text class="text-[11px] text-muted-foreground">订单号</Text>
                 <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {o().orderId}
                 </Text>
               </View>
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">请求号 (trxId)</Text>
+                <Text class="text-[11px] text-muted-foreground">请求号</Text>
                 <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {o().trxId}
                 </Text>
               </View>
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">委托详情</Text>
+                <Text class="text-[11px] text-muted-foreground">委托详情</Text>
                 <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {o().side === "buy" ? "买入" : "卖出"} {o().qty} 手 @ {o().price}
                 </Text>
               </View>
             </View>
 
-            <View class="flex-row items-center justify-end gap-2.5">
+            <View class="flex-row items-center justify-end gap-2">
               <View
                 testID="cancel-dialog-back"
                 role="button"
                 onPress={() => { if (!props.busy()) props.onCancel(); }}
-                class="px-4 py-2 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
+                class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
               >
                 <Text class="text-xs font-medium text-foreground">暂不撤单</Text>
               </View>
@@ -203,7 +193,7 @@ export function CancelConfirmDialog(props: CancelConfirmDialogProps) {
                 role="button"
                 accessibilityState={{ disabled: props.busy() }}
                 onPress={() => { if (!props.busy()) props.onConfirm(o()); }}
-                class="px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-500 cursor-pointer"
+                class="px-3.5 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 cursor-pointer"
                 classList={{ "opacity-50": props.busy() }}
               >
                 <Text class="text-xs font-semibold text-white">
@@ -269,41 +259,42 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
       onOpenChange={(e) => {
         if (!e.open && !props.busy()) props.onCancel();
       }}
+      onClose={() => Keyboard.dismiss()}
       backdropClass="bg-black/60"
-      class="w-[410px] max-w-[92%] rounded-xl border border-border bg-card p-5 gap-4"
+      class="w-[370px] max-w-[92%] rounded-xl border border-border bg-card p-4 gap-3"
       style={{ margin: "auto", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
     >
       <If when={props.position()}>
         {(pos) => (
-          <View class="gap-4">
-            <View class="gap-1">
-              <Text class="text-base font-semibold text-foreground">市价平仓</Text>
-              <Text class="text-xs text-muted-foreground">
-                按所选持仓编号提交市价平仓，支持部分平仓或全部平仓。
+          <View class="gap-3">
+            <View class="gap-0.5">
+              <Text class="text-sm font-semibold text-foreground">市价平仓</Text>
+              <Text class="text-[11px] text-muted-foreground">
+                按持仓编号提交市价平仓，支持部分或全部平仓。
               </Text>
             </View>
 
-            <View class="rounded-lg border border-border bg-muted/35 p-3.5 gap-2">
+            <View class="border-y border-border/70 py-2.5 gap-1.5">
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">持仓编号 (positionId)</Text>
+                <Text class="text-[11px] text-muted-foreground">持仓编号</Text>
                 <Text class="text-xs font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {pos().positionId}
                 </Text>
               </View>
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">品种 / 方向</Text>
+                <Text class="text-[11px] text-muted-foreground">品种 / 方向</Text>
                 <Text class="text-xs font-semibold text-foreground">
                   {pos().symbol} · {pos().side === "buy" ? "多头" : "空头"}
                 </Text>
               </View>
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">当前持仓 / 开仓价</Text>
+                <Text class="text-[11px] text-muted-foreground">持仓 / 开仓价</Text>
                 <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {pos().qty} 手 @ {pos().openPrice}
                 </Text>
               </View>
               <View class="flex-row justify-between">
-                <Text class="text-xs text-muted-foreground">当前浮动盈亏</Text>
+                <Text class="text-[11px] text-muted-foreground">浮动盈亏</Text>
                 <Text
                   class="text-xs font-semibold"
                   style={{ fontVariant: ["tabular-nums"] }}
@@ -317,12 +308,12 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
               </View>
             </View>
 
-            <View class="gap-2">
+            <View class="gap-1.5">
               <View class="flex-row items-center justify-between">
-                <Text class="text-xs font-medium text-foreground">平仓手数</Text>
+                <Text class="text-[11px] font-medium text-foreground">平仓手数</Text>
                 <If when={props.instrument()}>
                   {(inst) => (
-                    <Text class="text-[11px] text-muted-foreground">
+                    <Text class="text-[10px] text-muted-foreground">
                       最小 {inst().minVolume} · 步长 {inst().stepVolume}
                     </Text>
                   )}
@@ -335,11 +326,11 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
                 onChange={(e) => closeQty.set(e.value)}
                 placeholder="输入平仓手数"
                 keyboardType="decimal-pad"
-                class="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
                 style={{ fontVariant: ["tabular-nums"] }}
               />
 
-              <View class="flex-row gap-2">
+              <View class="flex-row gap-1.5">
                 {([
                   ["25%", 1n, 4n],
                   ["50%", 1n, 2n],
@@ -353,27 +344,27 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
                       if (inst) closeQty.set(fractionCloseQty(pos().qty, num, den, inst));
                       else closeQty.set(decimal(units(pos().qty) * num / den));
                     }}
-                    class="flex-1 py-1.5 rounded-md border border-border bg-secondary/60 hover:bg-secondary items-center cursor-pointer"
+                    class="flex-1 py-1 rounded border border-border bg-secondary/50 hover:bg-secondary items-center cursor-pointer"
                   >
-                    <Text class="text-xs font-medium text-foreground">{label}</Text>
+                    <Text class="text-[11px] font-medium text-foreground">{label}</Text>
                   </View>
                 ))}
               </View>
 
               <If when={validationError()}>
-                {(err) => <Text class="text-xs text-rose-500">{err()}</Text>}
+                {(err) => <Text class="text-[11px] text-rose-500">{err()}</Text>}
               </If>
               <If when={remainingText()}>
-                {(rem) => <Text class="text-xs text-emerald-500 font-medium">{rem()}</Text>}
+                {(rem) => <Text class="text-[11px] text-emerald-500 font-medium">{rem()}</Text>}
               </If>
             </View>
 
-            <View class="flex-row items-center justify-end gap-2.5">
+            <View class="flex-row items-center justify-end gap-2">
               <View
                 testID="close-dialog-cancel"
                 role="button"
                 onPress={() => { if (!props.busy()) props.onCancel(); }}
-                class="px-4 py-2 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
+                class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
               >
                 <Text class="text-xs font-medium text-foreground">取消</Text>
               </View>
@@ -386,11 +377,11 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
                     props.onConfirm(pos(), closeQty().trim());
                   }
                 }}
-                class="px-4 py-2 rounded-md bg-amber-600 hover:bg-amber-500 cursor-pointer"
+                class="px-3.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 cursor-pointer"
                 classList={{ "opacity-50": props.busy() || validationError() !== null }}
               >
                 <Text class="text-xs font-semibold text-white">
-                  {props.busy() ? "平仓中..." : "确认市价平仓"}
+                  {props.busy() ? "平仓中..." : "确认平仓"}
                 </Text>
               </View>
             </View>
