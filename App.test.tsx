@@ -44,6 +44,66 @@ async function marketNetwork(permType: string) {
   };
 }
 
+const denied = { body: { code: "40014" } };
+const classicInfoUrl = "https://api.bitget.com/api/v2/spot/account/info";
+
+test("40014 on UTA account info still admits a verified classic key to paper trading", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: {
+    [infoUrl]: denied, [cfdUrl + "account/instruments"]: denied,
+    [classicInfoUrl]: { body: { code: "00000", data: { userId: "123", authorities: ["stow"] } } },
+  } });
+  await enterCredentials(app);
+  await app.waitFor("text:模拟账户 · 模拟行情");
+  await app.waitFor("id:symbol-item-XAUUSD.s");
+  expect(app.requests().every(r => r.method === "GET")).toBe(true);
+});
+
+test("40014 on metadata with a successful signed CFD read uses Bitget prices in paper mode", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: {
+    ...await marketNetwork("read_and_write"), [infoUrl]: denied,
+  } });
+  await enterCredentials(app);
+  await app.waitFor("text:模拟账户 · Bitget 行情");
+  await app.waitFor("text:3000.00");
+  expect(app.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(1);
+  expect(app.requests().every(r => r.method === "GET" && r.url !== classicInfoUrl && !r.url.includes("/cfd/trade/"))).toBe(true);
+});
+
+test("40014 without a successful signed read keeps the account dialog open", async () => {
+  for (const [classicResponse, message] of [
+    [{ code: "40014" }, "Bitget 拒绝访问 /api/v2/spot/account/info (40014)"],
+    [{ code: "40009" }, "API 签名错误 (40009)"],
+    [{ code: "00000", data: {} }, "Bitget 未返回经典账户 UID，无法验证凭证"],
+  ] as const) {
+    const app = await open("./App.tsx", { ...desktop, network: {
+      [infoUrl]: denied, [cfdUrl + "account/instruments"]: denied, [classicInfoUrl]: { body: classicResponse },
+    } });
+    await enterCredentials(app);
+    await app.waitFor(`text:${message}`);
+    expect(app.shows("id:app-root")).toBe(false);
+  }
+});
+
+test("40014 on instruments opens paper trading for a verified UTA write key", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: {
+    ...await marketNetwork("read_and_write"), [cfdUrl + "account/instruments"]: denied,
+  } });
+  await enterCredentials(app);
+  await app.waitFor("text:模拟账户 · 模拟行情");
+  await app.waitFor("id:symbol-item-XAUUSD.s");
+  expect(app.requests().map(r => r.url)).toEqual([infoUrl, cfdUrl + "account/instruments"]);
+});
+
+test("40014 on funds preserves live mode and identifies the missing balance permission", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: {
+    ...await marketNetwork("read_and_write"), [cfdUrl + "account/fund-detail"]: denied,
+  } });
+  await enterCredentials(app);
+  await app.waitFor("text:实盘账户 · 已连接");
+  await app.press("id:nav-tab-account");
+  await app.waitFor("text:读取 CFD 资金需要 UTA 账户管理只读权限 (40014)");
+});
+
 test("a read-only trading key gets Bitget prices and executes trades only in the paper account", async () => {
   const app = await open("./App.tsx", { ...desktop, network: await marketNetwork("read-only") });
   await enterCredentials(app);

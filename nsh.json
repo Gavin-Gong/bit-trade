@@ -7,6 +7,7 @@
     "application": true,
     "network": {
       "http": [
+        { "host": "api.bitget.com", "methods": ["GET"], "pathPrefix": "/api/v2/spot/account/info" },
         { "host": "api.bitget.com", "methods": ["GET"], "pathPrefix": "/api/v3/account/info" },
         { "host": "api.bitget.com", "methods": ["GET", "POST"], "pathPrefix": "/api/v3/cfd/" }
       ]

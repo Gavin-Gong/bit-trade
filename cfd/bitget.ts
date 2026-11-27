@@ -24,15 +24,15 @@ function rows<T>(value: unknown, keys: string[]): T[] {
   return value.map(item => row<T>(item, keys));
 }
 const orderKeys = ["orderId", "trxId", "symbol", "orderType", "side", "qty", "price"];
-export function liveApi(credentials: Credentials, send: typeof fetch = fetch): CfdApi & { access(): Promise<{ market: boolean; trade: boolean }> } {
+export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
   if (![credentials.apiKey, credentials.secret, credentials.passphrase].every(v => typeof v === "string" && v.length > 0)) throw new Error("请填写 API Key、Secret 和口令");
   const next = new Map<string, number>();
   const reads = new Map<string, Promise<unknown>>();
   async function request(endpoint: string, query: Record<string, string | number | undefined> = {}, data?: object) {
     const params = Object.entries(query).filter(([,v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : 1)
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`).join("&");
-    const prefix = endpoint === "account/info" ? "/api/v3/" : "/api/v3/cfd/";
-    const path = prefix + endpoint + (params ? "?" + params : "");
+    const route = endpoint.startsWith("/api/") ? endpoint : "/api/v3/cfd/" + endpoint;
+    const path = route + (params ? "?" + params : "");
     const method = data ? "POST" : "GET", body = data ? JSON.stringify(data) : "";
     const active = reads.get(path);
     if (!data && active) return active;
@@ -53,7 +53,10 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch): C
       if (typeof envelope.code !== "string") throw new Error("Bitget 响应缺少状态码");
       if (!response.ok || envelope.code !== "00000") {
         const code = envelope.code === "00000" ? String(response.status) : envelope.code;
-        const detail = messages[code] ?? `Bitget 返回错误 ${code}`;
+        let detail = messages[code] ?? `Bitget 返回错误 ${code}`;
+        if (code === "40014") {
+          detail = endpoint === "account/fund-detail" ? "读取 CFD 资金需要 UTA 账户管理只读权限" : `Bitget 拒绝访问 ${route}`;
+        }
         const unknownOutcome = data !== undefined && !(code in messages || code === "40017" || response.status === 401 || response.status === 403);
         throw new BitgetError(code, `${detail} (${code})`, unknownOutcome);
       }
@@ -65,8 +68,12 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch): C
     try { return await promise; } finally { reads.delete(path); }
   }
   return {
+    async verifyClassicAccount() {
+      const info = record(await request("/api/v2/spot/account/info"));
+      if (typeof info.userId !== "string" || !info.userId.trim()) throw new Error("Bitget 未返回经典账户 UID，无法验证凭证");
+    },
     async access() {
-      const info = record(await request("account/info"));
+      const info = record(await request("/api/v3/account/info"));
       const permissions = info.permissions;
       if (!Array.isArray(permissions) || !permissions.every(p => typeof p === "string") ||
           typeof info.permType !== "string" || !["readonly", "read-only", "read_and_write", "read-and-write"].includes(info.permType)) {
@@ -89,5 +96,8 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch): C
     place: async order => row<{trxId: string}>(await request("trade/place-order", {}, order), ["trxId"]),
     async cancel(orderId) { await request("trade/cancel-order", {}, { orderId }); return null; },
     async close(positionId, qty) { await request("trade/close-positions", {}, { positionId, qty }); return null; },
+  } satisfies CfdApi & {
+    access(): Promise<{ market: boolean; trade: boolean }>;
+    verifyClassicAccount(): Promise<void>;
   };
 }

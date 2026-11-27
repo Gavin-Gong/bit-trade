@@ -10,7 +10,7 @@ function App() {
 
   function enter(next: ConnectedAccount, message?: string) {
     batch(() => {
-      warning.set(message);
+      warning.set([next.warning, message].filter(Boolean).join(" ") || undefined);
       account.set(next);
       settings.set(false);
     });
@@ -18,14 +18,14 @@ function App() {
 
   function switchToPaper() {
     const current = account();
-    if (current) enter({ ...current, mode: "demo", session: current.paperSession() });
+    if (current) enter({ ...current, mode: "demo", initialInstruments: undefined, session: current.paperSession() });
   }
 
   return (
     <View class="flex-1 bg-background">
       <Each of={account() ? [account()!] : []}>
         {(current) => <TradingApp initialSession={current().session} initialMode={current().mode}
-          market={current().market} warning={warning()} onSettings={() => settings.set(true)} />}
+          market={current().market} initialInstruments={current().initialInstruments} warning={warning()} onSettings={() => settings.set(true)} />}
       </Each>
       <If when={settings()}>
         <AccountDialog open={settings} onConnect={enter}

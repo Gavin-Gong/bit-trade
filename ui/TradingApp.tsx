@@ -30,6 +30,7 @@ export interface TradingAppProps {
   initialSession: CfdSession;
   initialMode: "demo" | "live";
   market?: ConnectedAccount["market"];
+  initialInstruments?: Instrument[];
   onSettings?: () => void;
   warning?: string;
   pollIntervalMs?: number;
@@ -197,9 +198,9 @@ export function TradingApp(props: TradingAppProps) {
     });
   }
 
-  async function bootstrapSession() {
+  async function bootstrapSession(initialInstruments?: Instrument[]) {
     const epoch = ++sessionEpoch;
-    const instList = await session().instruments();
+    const instList = initialInstruments ?? await session().instruments();
     if (epoch !== sessionEpoch) return;
     const firstSym = instList[0]?.symbol ?? "";
     batch(() => {
@@ -403,12 +404,12 @@ export function TradingApp(props: TradingAppProps) {
     }
   }
 
-  function loadSession() {
-    void bootstrapSession().catch((e) => {
+  function loadSession(initialInstruments?: Instrument[]) {
+    void bootstrapSession(initialInstruments).catch((e) => {
       bootError.set(e instanceof Error ? e.message : "初始化 CFD 会话失败");
     });
   }
-  loadSession();
+  loadSession(props.initialInstruments);
 
   // Foreground-only polling for the visible tab (paused in background or offline).
   effect(() => {
@@ -801,7 +802,7 @@ export function TradingApp(props: TradingAppProps) {
             <View class="flex-row gap-2.5 pt-2">
               <View
                 role="button"
-                onPress={loadSession}
+                onPress={() => loadSession()}
                 class="px-4 py-2 rounded-md bg-primary cursor-pointer"
               >
                 <Text class="text-xs font-semibold text-primary-foreground">重试连接</Text>
