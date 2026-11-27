@@ -32,10 +32,12 @@ test("switches language without losing the order draft and restores the preferen
   await app.press("id:type-limit-btn");
   await app.clear("id:order-price-input");
   await app.type("id:order-price-input", "2600.25");
-  await app.press("id:topbar-connect-btn");
+  await app.press("id:topbar-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.press("id:settings-tab-appearance");
   await app.press("id:language-en");
-  await app.waitFor("text:Verify and connect");
-  await app.press("label:Close account settings");
+  await app.waitFor("text:Appearance");
+  await app.press("label:Close settings");
   await app.waitFor("text:Spot gold");
   expect(app.texts()).toContain("Metals");
   expect(app.texts()).toContain("Place buy limit");
@@ -183,12 +185,12 @@ test("restores a remembered live account after verification and honors opting ou
   await app.waitFor("text:已载入保存的凭证");
   await app.waitFor("text:验证并连接");
   await app.press("id:connect-account-btn");
-  await app.waitFor("text:实盘账户 · 已连接");
+  await app.waitFor("text:Bitget");
   expect(writes()).toBe(0);
   expect(reads).toEqual(["single-account"]);
   expect(JSON.stringify(app.storage())).not.toContain("fixture-secret");
   const next = await open("./App.tsx", { ...desktop, storage: app.storage(), network, modules });
-  await next.waitFor("text:实盘账户 · 已连接");
+  await next.waitFor("text:Bitget");
   expect(next.shows("id:account-dialog")).toBe(false);
   expect(reads).toEqual(["single-account", "single-account"]);
   expect(next.requests().filter(r => r.url === infoUrl)).toHaveLength(1);
@@ -201,7 +203,7 @@ test("restores a remembered live account after verification and honors opting ou
   await live.waitFor("id:startup-indicator");
   expect(live.shows("id:app-root")).toBe(false);
   expect(live.shows("id:account-dialog")).toBe(false);
-  await live.waitFor("text:实盘账户 · 已连接");
+  await live.waitFor("text:Bitget");
   await live.waitFor("text:3000.00");
   expect(live.requests().filter(r => r.url === cfdUrl + "account/instruments")).toHaveLength(0);
   expect(live.requests().filter(r => r.url === infoUrl)).toHaveLength(1);
@@ -209,10 +211,11 @@ test("restores a remembered live account after verification and honors opting ou
   expect(live.shows("id:startup-indicator")).toBe(false);
   expect(live.shows("id:account-dialog")).toBe(false);
   expect(writes()).toBe(0);
-  await live.press("id:topbar-connect-btn");
+  await live.press("id:mode-pill");
+  await live.waitFor("id:settings-dialog");
   await live.press("id:remember-credentials");
   await live.press("id:connect-account-btn");
-  await live.waitFor("id:account-dialog", { state: "gone" });
+  await live.waitFor("id:settings-dialog", { state: "gone" });
   const manual = await open("./App.tsx", { ...desktop, storage: live.storage(), network, modules: release });
   await manual.waitFor("text:验证并连接");
   expect(manual.requests()).toHaveLength(0);
@@ -259,7 +262,7 @@ test("requires setup when saved credentials fail verification or disappear", asy
   await saved.press("id:keychain-load-btn");
   await saved.waitFor("text:已载入保存的凭证");
   await saved.press("id:connect-account-btn");
-  await saved.waitFor("text:实盘账户 · 已连接");
+  await saved.waitFor("text:Bitget");
   const denied = await open("./App.tsx", { ...desktop, storage: saved.storage(), modules,
     network: { [infoUrl]: { body: { code: "40009" } } },
   });
@@ -284,7 +287,7 @@ test("prefills saved live credentials and disables reconnect if saving a changed
   await legacy.clear("id:input-api-secret");
   await legacy.type("id:input-api-secret", "replacement-secret");
   await legacy.press("id:connect-account-btn");
-  await legacy.waitFor("text:实盘账户 · 已连接");
+  await legacy.waitFor("text:Bitget");
   expect(writes()).toBe(1);
   expect(legacy.storage().lastConnection).toBe("live:manual");
 });
@@ -321,7 +324,7 @@ test("a verified trade-only write key uses live tickers when account management 
     [cfdUrl + "trade/unfilled-order*"]: { body: { code: "00000", data: [{ symbol: "XAUUSD", orderId: "fixture-order", trxId: "fixture-trx", orderType: "limit", side: "buy", qty: "0.01", price: "2400" }] } },
   } });
   await enterCredentials(app);
-  await app.waitFor("text:实盘账户 · 已连接");
+  await app.waitFor("text:Bitget");
   await app.waitFor("id:symbol-item-XAUUSD");
   expect(app.shows("id:symbol-item-XAUUSD.s")).toBe(false);
   expect(app.shows("id:symbol-item-XAUUSD.pro")).toBe(false);
@@ -353,7 +356,7 @@ test("funds denial shows Bitget's required scope and the connected key's reporte
     [cfdUrl + "account/fund-detail"]: { body: { code: "40014", msg: "Incorrect permissions, need UTA manage read or UTA manage write permissions" } },
   } });
   await enterCredentials(app);
-  await app.waitFor("text:实盘账户 · 已连接");
+  await app.waitFor("text:Bitget");
   await app.press("id:nav-tab-account");
   await app.waitFor("text:CFD 资金详情暂不可用");
   const content = app.texts().join(" ");
@@ -431,9 +434,9 @@ test("renders categorized watchlist defaulting to metals XAU, hides brand/bid-as
   expect(app.texts().join(" ")).not.toContain("划转资金");
 
   await app.keyboard.press("mod+k");
-  await app.waitFor("id:account-dialog");
+  await app.waitFor("id:settings-dialog");
   await app.keyboard.press("escape");
-  await app.waitFor("id:account-dialog", { state: "gone" });
+  await app.waitFor("id:settings-dialog", { state: "gone" });
 
   await app.keyboard.press("mod+1");
   await app.waitFor("id:order-ticket");

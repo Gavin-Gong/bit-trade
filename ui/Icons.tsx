@@ -1,4 +1,4 @@
-import { Canvas, colorScheme, Image, Path2D, View } from "nsh";
+import { Canvas, colorScheme, Image, Path2D, token, View } from "nsh";
 import appIcon from "../assets/icon.svg";
 
 export interface AppLogoProps {
@@ -121,6 +121,36 @@ const LUCIDE_PATHS = {
     "M22 8.82a15 15 0 0 0-11.288-3.764",
     "m2 2 20 20",
   ],
+  "settings": [
+    "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
+    "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+  ],
+  "shield-check": [
+    "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+    "m9 12 2 2 4-4",
+  ],
+  "layout-dashboard": [
+    "M4 3h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+    "M14 3h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+    "M14 12h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z",
+    "M4 16h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z",
+  ],
+  "palette": [
+    "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z",
+    "M13.5 6.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z",
+    "M17.5 10.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z",
+    "M6.5 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z",
+    "M8.5 7.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z",
+  ],
+  "monitor": [
+    "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+    "M8 21h8",
+    "M12 17v4",
+  ],
+  "rotate-ccw": [
+    "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
+    "M3 3v5h5",
+  ],
 } as const;
 
 export type IconName = keyof typeof LUCIDE_PATHS;
@@ -139,14 +169,14 @@ function getPaths(name: IconName): Path2D[] {
 
 function resolveColor(tone: IconTone, dark: boolean): string {
   switch (tone) {
-    case "foreground": return dark ? "#E2E8F0" : "#0F172A";
-    case "muted": return dark ? "#94A3B8" : "#64748B";
-    case "primary": return dark ? "#F8FAFC" : "#0F172A";
+    case "foreground": return token("foreground") || (dark ? "#E2E8F0" : "#0F172A");
+    case "muted": return token("muted-foreground") || (dark ? "#94A3B8" : "#64748B");
+    case "primary": return token("primary") || (dark ? "#F8FAFC" : "#0F172A");
     case "emerald": return "#10B981";
     case "rose": return "#F43F5E";
     case "amber": return "#F59E0B";
     case "white": return "#FFFFFF";
-    case "primary-foreground": return dark ? "#0F172A" : "#F8FAFC";
+    case "primary-foreground": return token("primary-foreground") || (dark ? "#0F172A" : "#F8FAFC");
   }
 }
 

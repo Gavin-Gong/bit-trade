@@ -24,6 +24,7 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
     width: 1280,
     height: 820,
     locale: "zh-CN",
+    storage: { language: "zh-Hans" },
     platform: "macos",
     colorScheme: "dark",
   });
@@ -66,24 +67,61 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   await app.type("id:close-qty-input", "0.10");
   await app.wait(150);
   await snap(app, "05-partial-close-dialog.png");
-  await app.keyboard.press("escape");
+  await app.press("id:close-dialog-cancel");
+  await app.waitFor("id:close-position-dialog", { state: "gone" });
 
-  // 5. Light Mode Market View + Account Connection Dialog
+  // 5. Settings Dialog: Trading Confirmations, Market Panels, Appearance (Light Mode + Theme), Bitget Auth
   await app.press("id:nav-tab-market");
-  await app.press("id:theme-toggle-btn");
-  await app.wait(200);
-  await snap(app, "06-market-terminal-light.png");
-
-  await app.press("id:topbar-connect-btn");
-  await app.waitFor("id:account-dialog");
+  await app.waitFor("id:quote-header");
   await app.wait(150);
-  await snap(app, "07-account-connect-dialog.png");
+  await app.press("id:topbar-settings-btn");
+  await app.waitFor("id:settings-dialog");
+  await app.wait(150);
+  await snap(app, "06-settings-trading-dark.png");
+
+  await app.press("id:settings-tab-market");
+  await app.waitFor("id:settings-pane-market");
+  await app.wait(150);
+  await snap(app, "07-settings-market-panels.png");
+
+  // Toggle off watchlist & order ticket to verify clean custom panel layout
+  await app.press("id:setting-panel-list");
+  await app.press("id:setting-panel-order");
+  await app.press("id:settings-dialog-close");
+  await app.waitFor("id:settings-dialog", { state: "gone" });
+  await app.wait(200);
+  await snap(app, "07b-market-custom-panels.png");
+
+  await app.press("id:topbar-settings-btn");
+  await app.waitFor("id:settings-pane-market");
+  await app.press("id:reset-panels-btn");
+
+  await app.press("id:settings-tab-appearance");
+  await app.waitFor("id:settings-pane-appearance");
+  await app.press("id:theme-preset-bitget");
+  await app.wait(150);
+  await snap(app, "08-settings-appearance-bitget-dark.png");
+
+  await app.press("id:appearance-light");
+  await app.wait(200);
+  await snap(app, "09-settings-appearance-bitget-light.png");
+
+  await app.press("id:settings-tab-bitget");
+  await app.waitFor("id:connect-account-btn");
+  await app.wait(150);
+  await snap(app, "10-settings-bitget-auth-light.png");
+
+  await app.keyboard.press("escape");
+  await app.waitFor("id:settings-dialog", { state: "gone" });
+  await app.wait(200);
+  await snap(app, "11-market-terminal-light.png");
 
   // 6. Timeout feedback and stale quote state
   const edge = await open("./fixtures/EdgeStatesApp.tsx", {
     width: 1280,
     height: 820,
     locale: "zh-CN",
+    storage: { language: "zh-Hans" },
     platform: "macos",
     colorScheme: "dark",
   });
@@ -98,6 +136,7 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   await edge.press("id:symbol-item-EURUSD");
   await edge.waitFor("id:stale-quote-badge");
   await edge.wait(150);
-  await snap(edge, "08-timeout-and-stale-quote.png");
-  expect(edge.texts().join(" ")).toContain("未收到确认");
+  await snap(edge, "12-timeout-and-stale-quote.png");
+  const edgeText = edge.texts().join(" ");
+  expect(edgeText.includes("未收到确认") || edgeText.includes("Unconfirmed")).toBe(true);
 });

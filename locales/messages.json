@@ -1137,12 +1137,12 @@
     "en": "Could not initialize CFD session"
   },
   "connection.manage": {
-    "zh": "点击切换账户或管理 API 凭证 (⌘K)",
-    "en": "Switch account or manage API credentials (⌘K)"
+    "zh": "Bitget 已连接 · 点击管理授权",
+    "en": "Bitget connected · Click to manage authorization"
   },
   "connection.connected": {
-    "zh": "实盘账户 · 已连接",
-    "en": "Live account · Connected"
+    "zh": "Bitget",
+    "en": "Bitget"
   },
   "nav.market": {
     "zh": "行情交易",
@@ -1587,5 +1587,189 @@
   "chart.limitSell": {
     "zh": "限价卖出",
     "en": "Limit sell"
+  },
+  "settings.title": {
+    "zh": "设置",
+    "en": "Settings"
+  },
+  "settings.openShortcut": {
+    "zh": "打开设置 (⌘,)",
+    "en": "Settings (⌘,)"
+  },
+  "settings.close": {
+    "zh": "关闭设置",
+    "en": "Close settings"
+  },
+  "settings.tabTrading": {
+    "zh": "交易确认",
+    "en": "Trading"
+  },
+  "settings.tabTradingDesc": {
+    "zh": "控制下单、撤单、平仓与止盈止损前的弹窗确认行为",
+    "en": "Choose which trading actions require a confirmation dialog"
+  },
+  "settings.tabMarket": {
+    "zh": "行情面板",
+    "en": "Market"
+  },
+  "settings.tabMarketDesc": {
+    "zh": "配置行情轮询频率以及行情页面的面板显示布局",
+    "en": "Configure quote refresh rate and visible market workspace panels"
+  },
+  "settings.tabAppearance": {
+    "zh": "外观与语言",
+    "en": "Appearance"
+  },
+  "settings.tabAppearanceDesc": {
+    "zh": "自定义浅色/深色模式、界面配色主题与显示语言",
+    "en": "Customize light/dark mode, color theme and display language"
+  },
+  "settings.tabBitget": {
+    "zh": "Bitget 授权",
+    "en": "Bitget Auth"
+  },
+  "settings.tabBitgetDesc": {
+    "zh": "管理 Bitget UTA 实盘 API 凭证与钥匙串存储",
+    "en": "Manage Bitget UTA live API credentials and Keychain storage"
+  },
+  "settings.confirmSection": {
+    "zh": "交易确认弹窗",
+    "en": "Confirmation Dialogs"
+  },
+  "settings.confirmOrder": {
+    "zh": "下单弹窗确认",
+    "en": "Order placement confirmation"
+  },
+  "settings.confirmOrderDesc": {
+    "zh": "在下单面板或图表快捷下单提交前弹出核对窗口",
+    "en": "Show a review dialog before submitting ticket or chart orders"
+  },
+  "settings.confirmCancel": {
+    "zh": "撤单弹窗确认",
+    "en": "Order cancellation confirmation"
+  },
+  "settings.confirmCancelDesc": {
+    "zh": "撤销当前挂单前弹出确认窗口",
+    "en": "Ask for confirmation before canceling an open order"
+  },
+  "settings.confirmClose": {
+    "zh": "平仓弹窗确认",
+    "en": "Position close confirmation"
+  },
+  "settings.confirmCloseDesc": {
+    "zh": "平仓前弹出数量核对窗口；关闭后将直接按市价全部平仓",
+    "en": "Show a dialog to choose close size; when off, closes full position at market"
+  },
+  "settings.confirmProtection": {
+    "zh": "止盈止损调整确认",
+    "en": "TP / SL drag confirmation"
+  },
+  "settings.confirmProtectionDesc": {
+    "zh": "拖动图表止盈/止损线松开后弹出确认窗口",
+    "en": "Ask for confirmation after dragging take-profit or stop-loss on the chart"
+  },
+  "settings.confirmWarning": {
+    "zh": "已关闭部分确认弹窗：对应操作将跳过二次核对，直接提交至 Bitget 实盘。",
+    "en": "Some confirmations are off. Those actions will submit immediately to your live Bitget account."
+  },
+  "settings.refreshSection": {
+    "zh": "行情刷新频率",
+    "en": "Quote Refresh Rate"
+  },
+  "settings.refreshDesc": {
+    "zh": "控制行情页实时报价与 K 线的自动刷新间隔",
+    "en": "Interval for automatic quote and candle polling on the Market tab"
+  },
+  "settings.refreshPaused": {
+    "zh": "暂停",
+    "en": "Paused"
+  },
+  "settings.panelsSection": {
+    "zh": "行情面板展示",
+    "en": "Market Workspace Panels"
+  },
+  "settings.panelsDesc": {
+    "zh": "点击示意图或开关控制各面板显示，至少保留一个面板",
+    "en": "Toggle panels below or click the preview. At least one panel stays visible."
+  },
+  "settings.panelsReset": {
+    "zh": "恢复默认",
+    "en": "Reset layout"
+  },
+  "settings.panelList": {
+    "zh": "行情列表",
+    "en": "Watchlist"
+  },
+  "settings.panelListShort": {
+    "zh": "列表",
+    "en": "List"
+  },
+  "settings.panelChart": {
+    "zh": "K 线图表",
+    "en": "Chart"
+  },
+  "settings.panelChartShort": {
+    "zh": "图表",
+    "en": "Chart"
+  },
+  "settings.panelOrder": {
+    "zh": "下单面板",
+    "en": "Order Ticket"
+  },
+  "settings.panelOrderShort": {
+    "zh": "下单",
+    "en": "Order"
+  },
+  "settings.panelPositions": {
+    "zh": "仓位面板",
+    "en": "Positions"
+  },
+  "settings.panelPositionsShort": {
+    "zh": "仓位",
+    "en": "Positions"
+  },
+  "settings.appearanceSection": {
+    "zh": "外观模式",
+    "en": "Appearance Mode"
+  },
+  "settings.modeSystem": {
+    "zh": "跟随系统",
+    "en": "System"
+  },
+  "settings.modeLight": {
+    "zh": "浅色",
+    "en": "Light"
+  },
+  "settings.modeDark": {
+    "zh": "深色",
+    "en": "Dark"
+  },
+  "settings.themeSection": {
+    "zh": "配色主题",
+    "en": "Color Theme"
+  },
+  "settings.themeDefault": {
+    "zh": "默认",
+    "en": "Default"
+  },
+  "settings.themeBitget": {
+    "zh": "Bitget 青",
+    "en": "Bitget Cyan"
+  },
+  "settings.themeOcean": {
+    "zh": "海洋蓝",
+    "en": "Ocean Blue"
+  },
+  "settings.themeGold": {
+    "zh": "曜石金",
+    "en": "Obsidian Gold"
+  },
+  "settings.themeEmerald": {
+    "zh": "翡翠绿",
+    "en": "Emerald"
+  },
+  "settings.bitgetAuthorized": {
+    "zh": "已授权连接 Bitget UTA 实盘账户",
+    "en": "Authorized and connected to Bitget UTA live account"
   }
 }

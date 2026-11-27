@@ -192,11 +192,11 @@ test("panning to the left boundary fetches history, dragging left opens blank sp
   await app.waitFor("text:退出全屏");
   await app.wait(750);
   await app.press("id:chart-fullscreen");
-  await app.waitFor("id:topbar-refresh-btn");
+  await app.waitFor("id:topbar-settings-btn");
   await app.wait(750);
   await app.hover("id:chart-fullscreen");
   expect(app.texts()).toContain(stamp);
-  await app.press("id:topbar-refresh-btn");
+  await app.keyboard.press("mod+r");
   await app.waitFor("text:55/200根");
   expect(app.texts()).toContain(stamp);
 });

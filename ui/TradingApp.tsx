@@ -1,5 +1,5 @@
 import { t as translate } from "nsh/i18n";
-import { batch, colorScheme, effect, Keyboard, keymap, lifecycle, network, Overlay, setColorScheme, signal, Storage, Text, View, wakeCount } from "nsh";
+import { batch, effect, Keyboard, keymap, lifecycle, network, Overlay, signal, Storage, Text, View, wakeCount } from "nsh";
 import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
 import type { ToastEntry } from "nsh/base";
 import type { WindowPlacement } from "nsh/desktop";
@@ -30,6 +30,8 @@ import { AppLogo, LucideIcon } from "./Icons";
 import { candleHistory } from "./chartHistory";
 import { MarketView } from "./MarketView";
 import { OrdersView } from "./OrdersView";
+import { createAppSettings } from "./settings";
+import type { AppSettings, SettingsTab } from "./settings";
 
 export type AppTab = "market" | "orders" | "account";
 
@@ -42,7 +44,8 @@ export interface TradingAppProps {
   initialSession: CfdSession;
   initialInstruments?: Instrument[];
   quoteWatchlist?: boolean;
-  onSettings?: () => void;
+  settings?: AppSettings;
+  onSettings?: (tab?: SettingsTab) => void;
   warning?: string;
   pollIntervalMs?: number;
   historyPageSize?: number;
@@ -50,9 +53,10 @@ export interface TradingAppProps {
 
 export function TradingApp(props: TradingAppProps) {
   const pageSize = props.historyPageSize ?? 10;
+  const appSettings = props.settings ?? createAppSettings();
 
   const session = () => props.initialSession;
-  function openSettings() { if (!tradeBusy()) props.onSettings?.(); }
+  function openSettings(tab?: SettingsTab) { if (!tradeBusy()) props.onSettings?.(tab); }
   const activeTab = signal<AppTab>("market");
 
   // Core data signals
@@ -79,7 +83,11 @@ export function TradingApp(props: TradingAppProps) {
   chartWindow.on("modeChange", e => {
     if (fullscreen() && e.mode !== "fullScreen") { previousPlacement = undefined; fullscreen.set(false); }
   });
-  effect(() => { if (activeTab() !== "market" && fullscreen()) setFullscreen(false); });
+  effect(() => {
+    if ((activeTab() !== "market" || !appSettings.panels().chart) && fullscreen()) {
+      setFullscreen(false);
+    }
+  });
   const interval = signal<Interval>("15m");
   const funds = signal<Funds | null>(null);
   const positions = signal<Position[]>([]);
@@ -379,8 +387,8 @@ export function TradingApp(props: TradingAppProps) {
     ]);
   }
 
-  async function executePlaceOrder() {
-    const order = confirmOrder();
+  async function executePlaceOrder(directOrder?: PlaceOrder) {
+    const order = directOrder ?? confirmOrder();
     if (!order || tradeBusy()) return;
     tradeBusy.set(true);
     try {
@@ -392,6 +400,40 @@ export function TradingApp(props: TradingAppProps) {
       showNotice("error", e instanceof Error ? e.message : translate("order.failed"));
     } finally {
       tradeBusy.set(false);
+    }
+  }
+
+  function requestOrder(order: PlaceOrder) {
+    Keyboard.dismiss();
+    if (appSettings.confirmOrder()) {
+      confirmOrder.set(order);
+    } else {
+      void executePlaceOrder(order);
+    }
+  }
+
+  function requestCancel(order: Order) {
+    if (appSettings.confirmCancel()) {
+      confirmCancel.set(order);
+    } else {
+      void executeCancelOrder(order);
+    }
+  }
+
+  function requestClose(position: Position) {
+    if (appSettings.confirmClose()) {
+      confirmClose.set(position);
+    } else {
+      void executeClosePosition(position, position.qty);
+    }
+  }
+
+  function requestProtection(draft: ProtectionConfirmDraft) {
+    Keyboard.dismiss();
+    if (appSettings.confirmProtection()) {
+      confirmProtection.set(draft);
+    } else {
+      void executeModifyProtection(draft);
     }
   }
 
@@ -458,9 +500,10 @@ export function TradingApp(props: TradingAppProps) {
     const state = lifecycle();
     const online = network().online;
     const tab = activeTab();
+    const refreshMs = appSettings.quoteRefreshMs();
     const _wakes = wakeCount();
     if (state !== "active" || !online) return;
-    const pollMs = props.pollIntervalMs ?? (tab === "market" ? 1000 : 5000);
+    const pollMs = props.pollIntervalMs ?? (tab === "market" ? refreshMs : 5000);
     if (pollMs <= 0) return;
 
     const timer = setInterval(() => {
@@ -510,7 +553,8 @@ export function TradingApp(props: TradingAppProps) {
           void refreshAccount();
         },
         "mod+r": () => { void refreshActiveTab(); },
-        "mod+k": openSettings,
+        "mod+,": () => openSettings(),
+        "mod+k": () => openSettings(),
         "mod+[": () => cycleSymbol(-1),
         "mod+]": () => cycleSymbol(1),
       });
@@ -542,18 +586,18 @@ export function TradingApp(props: TradingAppProps) {
           paddingRight: titleBar().right > 0 ? titleBar().right + 6 : 10,
         }}
       >
-        {/* Left: Brand Logo + Account Mode Status + Primary Nav Tabs */}
+        {/* Left: Brand Logo + Bitget Status Pill + Primary Nav Tabs */}
         <View desktop={{ windowDrag: false }} class="flex-row items-center gap-2.5">
           <AppLogo size={20} testID="topbar-app-logo" />
           <Button
             testID="mode-pill"
             tooltip={translate("connection.manage")}
-            accessibilityLabel={translate("connection.settings")}
-            onPress={openSettings}
+            accessibilityLabel={translate("settings.tabBitget")}
+            onPress={() => openSettings("bitget")}
             class="flex-row items-center gap-1.5 px-2 py-0.5 rounded-full border cursor-pointer bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/15"
           >
             <View class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <Text class="text-[11px] font-medium text-emerald-500">{translate("connection.connected")}</Text>
+            <Text class="text-[11px] font-semibold text-emerald-500">{translate("connection.connected")}</Text>
           </Button>
 
           <View role="tablist" class="flex-row items-center gap-0.5 rounded-md bg-secondary/70 p-0.5">
@@ -625,33 +669,13 @@ export function TradingApp(props: TradingAppProps) {
           </If>
 
           <Button
-            testID="topbar-connect-btn"
-            tooltip={translate("connection.settingsShortcut")}
-            accessibilityLabel={translate("connection.settings")}
-            onPress={openSettings}
+            testID="topbar-settings-btn"
+            tooltip={translate("settings.openShortcut")}
+            accessibilityLabel={translate("settings.title")}
+            onPress={() => openSettings()}
             class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
-            <LucideIcon name="key-round" size={14} tone="muted" />
-          </Button>
-
-          <Button
-            testID="topbar-refresh-btn"
-            tooltip={translate("common.refreshShortcut")}
-            accessibilityLabel={translate("common.refreshData")}
-            onPress={() => { void refreshActiveTab(); }}
-            class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
-          >
-            <LucideIcon name="refresh-cw" size={14} tone="muted" />
-          </Button>
-
-          <Button
-            testID="theme-toggle-btn"
-            tooltip={colorScheme() === "dark" ? translate("theme.light") : translate("theme.dark")}
-            accessibilityLabel={translate("theme.toggle")}
-            onPress={() => setColorScheme(colorScheme() === "dark" ? "light" : "dark")}
-            class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
-          >
-            <LucideIcon name={colorScheme() === "dark" ? "sun" : "moon"} size={14} tone="muted" />
+            <LucideIcon name="settings" size={15} tone="muted" />
           </Button>
         </View>
       </View>
@@ -664,6 +688,7 @@ export function TradingApp(props: TradingAppProps) {
             <If when={activeTab() === "market"}>
               <MarketView
                 session={session()}
+                panels={appSettings.panels}
                 widths={marketWidths}
                 activityHeight={activityHeight}
                 onActivityResize={height => activityHeight.set(height)}
@@ -700,10 +725,10 @@ export function TradingApp(props: TradingAppProps) {
                 onIntervalChange={handleIntervalChange}
                 onRetryCandles={() => { void refreshCandles(); }}
                 onRefreshQuotes={() => { void refreshQuotes(); }}
-                onRequestOrderConfirm={(o) => { Keyboard.dismiss(); confirmOrder.set(o); }}
-                onRequestProtectionConfirm={(d) => { Keyboard.dismiss(); confirmProtection.set(d); }}
-                onRequestCancelOrder={(o) => confirmCancel.set(o)}
-                onRequestClosePosition={(p) => confirmClose.set(p)}
+                onRequestOrderConfirm={requestOrder}
+                onRequestProtectionConfirm={requestProtection}
+                onRequestCancelOrder={requestCancel}
+                onRequestClosePosition={requestClose}
                 onNavigateTab={(tab) => {
                   activeTab.set(tab);
                   if (tab === "orders") void refreshOrders(selectedSymbol());
@@ -730,7 +755,7 @@ export function TradingApp(props: TradingAppProps) {
                 onPrevHistoryPage={handlePrevHistoryPage}
                 onNextHistoryPage={handleNextHistoryPage}
                 onRefresh={() => { void refreshOrders(selectedSymbol()); }}
-                onRequestCancel={(o) => confirmCancel.set(o)}
+                onRequestCancel={requestCancel}
               />
             </If>
 
@@ -743,8 +768,8 @@ export function TradingApp(props: TradingAppProps) {
                 loading={accountLoading}
                 tradeBusy={tradeBusy}
                 onRefresh={() => { void refreshAccount(); }}
-                onOpenConnect={openSettings}
-                onRequestClose={(p) => confirmClose.set(p)}
+                onOpenConnect={() => openSettings("bitget")}
+                onRequestClose={requestClose}
                 onJumpToMarket={(sym) => {
                   handleSelectSymbol(sym, true);
                   activeTab.set("market");
@@ -768,7 +793,7 @@ export function TradingApp(props: TradingAppProps) {
               </View>
               <View
                 role="button"
-                onPress={openSettings}
+                onPress={() => openSettings("bitget")}
                 class="px-3.5 py-1.5 rounded-md bg-secondary cursor-pointer"
               >
                 <Text class="text-xs font-medium text-foreground">{translate("connection.check")}</Text>

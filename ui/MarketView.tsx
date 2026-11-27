@@ -23,9 +23,12 @@ import {
 } from "./format";
 import type { SymbolCategory } from "./format";
 import { LucideIcon } from "./Icons";
+import { DEFAULT_PANELS } from "./settings";
+import type { MarketPanels } from "./settings";
 
 export interface MarketViewProps {
   session: CfdSession;
+  panels?: () => MarketPanels;
   widths: () => { list: number; ticket: number };
   activityHeight: () => number;
   onActivityResize: (height: number) => void;
@@ -160,16 +163,23 @@ export function MarketView(props: MarketViewProps) {
     limitPrice.set(source === "ask" ? t.ask1 : t.bid1);
   }
 
+  const panels = () => props.panels?.() ?? DEFAULT_PANELS;
+  const showList = () => panels().list;
+  const showChart = () => panels().chart;
+  const showOrder = () => panels().order;
+  const showPositions = () => panels().positions;
+  const showCenter = () => showChart() || showPositions();
+
   // Left Pane: Categorized Flat Watchlist (no card framing, no bid/ask dual rows)
-  const watchlistSection = (inPicker = false) => (
+  const watchlistSection = (inPicker = false, standalone = false) => (
     <View
       testID={inPicker ? "picker-list" : "watchlist-panel"}
       class="bg-background"
       classList={{
-        "border-r border-border": isWide(),
-        "border-b border-border": !isWide(),
+        "border-r border-border": !inPicker && !standalone && isWide(),
+        "border-b border-border": !inPicker && !standalone && !isWide(),
       }}
-      style={inPicker || isWide() ? { flex: 1 } : { height: 210 }}
+      style={inPicker || standalone || isWide() ? { flex: 1 } : { height: 210 }}
     >
       {/* Category Tabs */}
       <View role="tablist" class="flex-row flex-wrap items-center border-b border-border px-1">
@@ -469,8 +479,10 @@ export function MarketView(props: MarketViewProps) {
     </View>
   );
 
-  const activitySection = () => (
-      <View class="flex-1 min-h-0 bg-background">
+  const activitySection = (standalone = false) => {
+    const isCollapsed = () => !standalone && collapsed();
+    return (
+      <View testID="activity-panel" class="flex-1 min-h-0 bg-background">
         <View class="flex-row items-center justify-between flex-wrap px-2 border-b border-border/60">
           <View role="tablist" class="flex-row items-center gap-2">
             {([["positions", "activity.positions"], ["orders", "activity.orders"], ["closed", "activity.closed"]] as const).map(([id, label]) => (
@@ -491,14 +503,16 @@ export function MarketView(props: MarketViewProps) {
             <View role="button" accessibilityLabel={translate("activity.orderHistory")} tooltip={translate("activity.orderHistory")} onPress={() => props.onNavigateTab("orders")} class="p-1 cursor-pointer">
               <LucideIcon name="arrow-up-right" size={13} tone="muted" />
             </View>
-            <View testID="activity-collapse" role="button" accessibilityLabel={collapsed() ? translate("activity.expand") : translate("activity.collapse")}
-              accessibilityState={{ expanded: !collapsed() }} onPress={() => collapsed.update(v => !v)}
-              class="w-6 h-6 items-center justify-center rounded hover:bg-secondary cursor-pointer">
-              <LucideIcon name={collapsed() ? "chevron-up" : "chevron-down"} size={14} tone="muted" />
-            </View>
+            <If when={!standalone}>
+              <View testID="activity-collapse" role="button" accessibilityLabel={collapsed() ? translate("activity.expand") : translate("activity.collapse")}
+                accessibilityState={{ expanded: !collapsed() }} onPress={() => collapsed.update(v => !v)}
+                class="w-6 h-6 items-center justify-center rounded hover:bg-secondary cursor-pointer">
+                <LucideIcon name={collapsed() ? "chevron-up" : "chevron-down"} size={14} tone="muted" />
+              </View>
+            </If>
           </View>
         </View>
-        <If when={!collapsed()}><View testID="activity-content" class="flex-1 min-h-0">
+        <If when={!isCollapsed()}><View testID="activity-content" class="flex-1 min-h-0">
           <If when={bottomTab() === "closed"}><ClosedTrades session={props.session} symbol={() => currentOnly() ? props.selectedSymbol() : undefined} /></If>
           <If when={bottomTab() !== "closed"}>
           <If when={bottomTab() === "positions" ? props.positionsError() : props.openError()}>
@@ -613,31 +627,36 @@ export function MarketView(props: MarketViewProps) {
           </If>
         </View></If>
       </View>
-  );
+    );
+  };
 
   const centerSection = () => (
-    <View class="min-h-0 min-w-0" style={isWide() ? { flex: 1 } : { height: Math.max(560, windowSize().height - 40) }}>
-      <ResizablePanelGroup axis="vertical" disabled={collapsed()} handleAccessibilityLabel={translate("activity.resize")}
-        handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
-        <ResizablePanel minSize={360}>{chartSection()}</ResizablePanel>
-        <ResizablePanel fixed size={collapsed() ? 34 : props.activityHeight()} minSize={collapsed() ? 34 : 90}
-          maxSize={collapsed() ? 34 : undefined} onResize={e => { if (!collapsed()) props.onActivityResize(e.size); }}>
-          {activitySection()}
-        </ResizablePanel>
-      </ResizablePanelGroup>
+    <View class="min-h-0 min-w-0" style={isWide() ? { flex: 1 } : { height: Math.max(showChart() ? 560 : 280, windowSize().height - 40) }}>
+      <If when={showChart() && showPositions()}>
+        <ResizablePanelGroup axis="vertical" disabled={collapsed()} handleAccessibilityLabel={translate("activity.resize")}
+          handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+          <ResizablePanel minSize={360}>{chartSection()}</ResizablePanel>
+          <ResizablePanel fixed size={collapsed() ? 34 : props.activityHeight()} minSize={collapsed() ? 34 : 90}
+            maxSize={collapsed() ? 34 : undefined} onResize={e => { if (!collapsed()) props.onActivityResize(e.size); }}>
+            {activitySection(false)}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </If>
+      <If when={showChart() && !showPositions()}>{chartSection()}</If>
+      <If when={!showChart() && showPositions()}>{activitySection(true)}</If>
     </View>
   );
 
   // Right Pane: Flat Compact Order Ticket (no outer card, no inner sub-card)
-  const ticketSection = () => (
+  const ticketSection = (standalone = false) => (
     <View
       testID="order-ticket"
       class="bg-background"
       classList={{
-        "border-l border-border": isWide(),
-        "border-t border-border": !isWide(),
+        "border-l border-border": !standalone && isWide(),
+        "border-t border-border": !standalone && !isWide(),
       }}
-      style={isWide() ? { flex: 1 } : undefined}
+      style={standalone || isWide() ? { flex: 1 } : undefined}
     >
       <View class="flex-row items-center justify-between px-3 py-2 border-b border-border">
         <Text class="text-xs font-semibold text-foreground">{translate("order.ticket")}</Text>
@@ -943,15 +962,50 @@ export function MarketView(props: MarketViewProps) {
     </View>
   );
 
+  const wideLayout = () => (
+    <View class="flex-1 min-h-0">
+      <If when={showList() && showCenter() && showOrder()}>
+        <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], e.sizes[2])} handleAccessibilityLabel={translate("market.resize")} handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+          <ResizablePanel size={props.widths().list} minSize={174} maxSize={420} fixed>{watchlistSection(false, false)}</ResizablePanel>
+          <ResizablePanel minSize={390}>{centerSection()}</ResizablePanel>
+          <ResizablePanel size={props.widths().ticket} minSize={218} maxSize={420} fixed>{ticketSection(false)}</ResizablePanel>
+        </ResizablePanelGroup>
+      </If>
+      <If when={showList() && showCenter() && !showOrder()}>
+        <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], props.widths().ticket)} handleAccessibilityLabel={translate("market.resize")} handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+          <ResizablePanel size={props.widths().list} minSize={174} maxSize={420} fixed>{watchlistSection(false, false)}</ResizablePanel>
+          <ResizablePanel minSize={390}>{centerSection()}</ResizablePanel>
+        </ResizablePanelGroup>
+      </If>
+      <If when={!showList() && showCenter() && showOrder()}>
+        <ResizablePanelGroup onResize={e => props.onResize(props.widths().list, e.sizes[1])} handleAccessibilityLabel={translate("market.resize")} handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+          <ResizablePanel minSize={390}>{centerSection()}</ResizablePanel>
+          <ResizablePanel size={props.widths().ticket} minSize={218} maxSize={420} fixed>{ticketSection(false)}</ResizablePanel>
+        </ResizablePanelGroup>
+      </If>
+      <If when={showList() && !showCenter() && showOrder()}>
+        <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], e.sizes[1])} handleAccessibilityLabel={translate("market.resize")} handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+          <ResizablePanel size={props.widths().list} minSize={174}>{watchlistSection(false, false)}</ResizablePanel>
+          <ResizablePanel size={props.widths().ticket} minSize={218}>{ticketSection(false)}</ResizablePanel>
+        </ResizablePanelGroup>
+      </If>
+      <If when={showList() && !showCenter() && !showOrder()}>{watchlistSection(false, true)}</If>
+      <If when={!showList() && showCenter() && !showOrder()}>{centerSection()}</If>
+      <If when={!showList() && !showCenter() && showOrder()}>{ticketSection(true)}</If>
+    </View>
+  );
+
   return (
     <View class="flex-1 min-h-0">
-      <If when={props.fullscreen()} else={
-        <If when={isWide()} else={<Scroll class="flex-1">{watchlistSection()}{centerSection()}{ticketSection()}</Scroll>}>
-          <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], e.sizes[2])} handleAccessibilityLabel={translate("market.resize")} handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
-        <ResizablePanel size={props.widths().list} minSize={174} maxSize={420} fixed>{watchlistSection()}</ResizablePanel>
-        <ResizablePanel minSize={390}>{centerSection()}</ResizablePanel>
-        <ResizablePanel size={props.widths().ticket} minSize={218} maxSize={420} fixed>{ticketSection()}</ResizablePanel>
-      </ResizablePanelGroup>
+      <If when={props.fullscreen() && showChart()} else={
+        <If when={isWide()} else={
+          <Scroll class="flex-1">
+            <If when={showList()}>{watchlistSection(false, !showCenter() && !showOrder())}</If>
+            <If when={showCenter()}>{centerSection()}</If>
+            <If when={showOrder()}>{ticketSection(!showList() && !showCenter())}</If>
+          </Scroll>
+        }>
+          {wideLayout()}
         </If>
       }>{chartSection()}</If>
       <Dialog testID="chart-picker-dialog" open={picker()} closeOnEscape closeOnBackdropPress onOpenChange={e => picker.set(e.open)}

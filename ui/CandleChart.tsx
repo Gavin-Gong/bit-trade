@@ -1,5 +1,5 @@
 import { t as translate } from "nsh/i18n";
-import { Canvas, colorScheme, effect, signal, Text, View } from "nsh";
+import { Canvas, colorScheme, effect, signal, Text, token, View } from "nsh";
 import { Input, Popover } from "nsh/base";
 import { minutes } from "../cfd/model";
 import type { Candle, Instrument, Interval, Position, Side, Ticker } from "../cfd/model";
@@ -640,11 +640,11 @@ export function CandleChart(props: CandleChartProps) {
                   const xForSlot = (barIndex: number) => PAD_LEFT + (barIndex - win.viewStart + 0.5) * stepX;
 
                   const gridColor = isDark ? "rgba(255,255,255,0.055)" : "rgba(15,23,42,0.065)";
-                  const axisBorderColor = isDark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.1)";
-                  const axisColor = isDark ? "#94A3B8" : "#64748B";
+                  const axisBorderColor = token("border") || (isDark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.1)");
+                  const axisColor = token("muted-foreground") || (isDark ? "#94A3B8" : "#64748B");
                   const bullColor = "#10B981";
                   const bearColor = "#F43F5E";
-                  const accentBlue = "#3B82F6";
+                  const accentBlue = token("primary") || "#3B82F6";
 
                   const livePrice = Number(props.ticker()?.ask1);
                   const liveY = Number.isFinite(livePrice) ? yFor(livePrice) : NaN;
