@@ -1,5 +1,5 @@
 import { BitgetError, checkHistory, decimal, units, isStale } from "./model";
-import type { Candle, CfdApi, HistoricalOrder, Instrument, Order, Position, Ticker } from "./model";
+import type { Candle, CfdApi, ClosedTrade, HistoricalOrder, Instrument, Order, Position, Ticker } from "./model";
 
 // Deterministic local prices and a single USD account with illustrative 1:100 margin.
 export type MarketData = Pick<CfdApi, "instruments" | "tickers" | "candles">;
@@ -22,6 +22,7 @@ export function demoApi(market?: MarketData): CfdApi {
   const quotes = new Map<string, Ticker>();
   const scale = units("1"), pending: Order[] = [], held: Position[] = [];
   const history: { time: number; entry: HistoricalOrder }[] = [];
+  const closed: ClosedTrade[] = [];
   let sequence = 1000, balance = units("10000");
   function sample(symbol: string) {
     const quote = quotes.get(symbol), rule = rules.get(symbol);
@@ -85,6 +86,12 @@ export function demoApi(market?: MarketData): CfdApi {
       if (q.cursor && !offset) return [];
       return all.slice(offset, offset + q.limit).map(h => ({ ...h.entry }));
     },
+    async closedTrades(startTime, endTime, cursor) {
+      const rows = closed.filter(t => t.time >= startTime && t.time <= endTime);
+      const offset = cursor ? rows.findIndex(t => t.id === cursor) + 1 : 0;
+      const trades = rows.slice(offset, offset + 50);
+      return { trades, nextCursor: rows.length > offset + 50 ? trades[49].id : undefined };
+    },
     async place(input) {
       const s = sample(input.symbol), price = input.price ?? (input.side === "buy" ? s.ask1 : s.bid1);
       const available = account().marginFree;
@@ -117,9 +124,12 @@ export function demoApi(market?: MarketData): CfdApi {
       }
       const remaining = units(p.qty) - units(qty), side = p.side === "buy" ? "sell" : "buy";
       const s = sample(p.symbol);
-      balance += profit(p, qty);
+      const net = profit(p, qty);
+      balance += net;
       archive({ symbol: p.symbol, side, qty, price: side === "sell" ? s.bid1 : s.ask1, orderType: "market",
         orderId: `O${++sequence}`, trxId: `T${sequence}`, status: "filled", cumExecQty: qty });
+      closed.unshift({ id: String(sequence), orderId: `O${sequence}`, symbol: p.symbol, qty, openPrice: p.openPrice,
+        closePrice: side === "sell" ? s.bid1 : s.ask1, time: Date.now(), netPnl: decimal(net) });
       if (remaining === 0n) held.splice(index, 1); else p.qty = decimal(remaining);
       return null;
     },

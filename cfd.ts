@@ -32,6 +32,12 @@ export interface ConnectedAccount {
   paperSession: () => CfdSession;
 }
 
+export function paperAccount(current: ConnectedAccount): ConnectedAccount {
+  return { ...current, mode: "demo", market: current.quoteWatchlist ? "local" : current.market,
+    quoteWatchlist: false, initialInstruments: current.quoteWatchlist ? undefined : current.initialInstruments,
+    warning: current.mode === "live" ? undefined : current.warning, session: current.paperSession() };
+}
+
 export async function connectAccount(credentials: Credentials): Promise<ConnectedAccount> {
   const api = liveApi(credentials);
   let access;

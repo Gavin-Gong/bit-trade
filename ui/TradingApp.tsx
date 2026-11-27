@@ -1,4 +1,4 @@
-import { batch, colorScheme, effect, Keyboard, keymap, lifecycle, network, Overlay, setColorScheme, signal, Text, View, wakeCount } from "nsh";
+import { batch, colorScheme, effect, Keyboard, keymap, lifecycle, network, Overlay, setColorScheme, signal, Storage, Text, View, wakeCount } from "nsh";
 import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
 import type { ToastEntry } from "nsh/base";
 import { titleBar } from "nsh/desktop";
@@ -67,9 +67,18 @@ export function TradingApp(props: TradingAppProps) {
   const positions = signal<Position[]>([]);
   const openOrders = signal<Order[]>([]);
   const historyOrders = signal<HistoricalOrder[]>([]);
-  const historyDays = signal<7 | 30>(30);
+  const historyDays = signal<7 | 30 | 60 | 90>(30);
+  let historyAnchor = Date.now();
   const historyCursors = signal<(string | undefined)[]>([undefined]);
   const historyHasNext = signal(false);
+  const favorites = signal<string[]>([]);
+  function toggleFavorite(symbol: string) {
+    const list = favorites();
+    const next = list.includes(symbol) ? list.filter(s => s !== symbol) : [...list, symbol];
+    favorites.set(next);
+    void Storage.setItem("favoriteSymbols", JSON.stringify(next)).catch(() => showNotice("warn", "未能保存自选品种"));
+  }
+  const marketWidths = signal({ list: 218, ticket: 272 });
   const watchlist = signal<MarketListing[]>([]);
 
   // Loading & error states
@@ -202,11 +211,14 @@ export function TradingApp(props: TradingAppProps) {
     const cursors = historyCursors();
     const pageNo = cursors.length;
     const cursor = cursors[pageNo - 1];
-    const now = Date.now();
-    const startTime = now - historyDays() * 86_400_000;
+    if (pageNo === 1) historyAnchor = Date.now();
+    const days = historyDays();
+    const day = 86_400_000;
+    const endTime = historyAnchor - Math.max(0, days - 30) * day;
+    const startTime = Math.max(historyAnchor - days * day, Date.now() - 90 * day + 1000);
     const [openRes, histRes] = await Promise.allSettled([
       s.orders(sym),
-      s.history(sym, { pageNo, cursor, startTime, endTime: now, limit: pageSize }),
+      s.history(sym, { pageNo, cursor, startTime, endTime, limit: pageSize }),
     ]);
     if (epoch !== sessionEpoch || seq !== ordersSeq || selectedSymbol() !== sym) return;
     batch(() => {
@@ -243,12 +255,20 @@ export function TradingApp(props: TradingAppProps) {
       : (initialInstruments ?? await session().instruments()).map(rule => ({ symbol: rule.symbol, digits: rule.digits, rule }));
     if (epoch !== sessionEpoch) return;
     const visible = instList.filter(item => !item.symbol.includes("."));
+    let saved: string[] = [];
+    try {
+      const list = JSON.parse(await Storage.getItem("favoriteSymbols") ?? "[]");
+      if (Array.isArray(list)) saved = list.filter(s => typeof s === "string");
+    } catch { /* Start with the market categories when preferences are unavailable. */ }
+    if (epoch !== sessionEpoch) return;
+    const firstFavorite = saved.find(symbol => visible.some(i => i.symbol === symbol));
     const initialPick = pickDefaultSymbol(visible);
-    const firstSym = initialPick.symbol;
+    const firstSym = firstFavorite ?? initialPick.symbol;
     batch(() => {
       instruments.set(instList);
       watchlist.set(visible);
-      selectedCategory.set(initialPick.category);
+      favorites.set(saved);
+      selectedCategory.set(firstFavorite ? "favorites" : initialPick.category);
       selectedSymbol.set(firstSym);
       tickers.set(Object.fromEntries((quotes ?? []).map(ticker => [ticker.symbol, ticker])));
       candles.set([]);
@@ -322,7 +342,7 @@ export function TradingApp(props: TradingAppProps) {
     void refreshCandles(selectedSymbol(), next);
   }
 
-  function handleHistoryDaysChange(days: 7 | 30) {
+  function handleHistoryDaysChange(days: 7 | 30 | 60 | 90) {
     historyDays.set(days);
     historyCursors.set([undefined]);
     void refreshOrders(selectedSymbol());
@@ -526,8 +546,8 @@ export function TradingApp(props: TradingAppProps) {
 
           <View role="tablist" class="flex-row items-center gap-0.5 rounded-md bg-secondary/70 p-0.5">
             {([
-              ["market", "行情", "行情 (⌘1)"],
-              ["orders", "订单", "订单 (⌘2)"],
+              ["market", "行情交易", "行情交易 (⌘1)"],
+              ["orders", "订单记录", "订单记录 (⌘2)"],
               ["account", "账户与持仓", "账户与持仓 (⌘3)"],
             ] as const).map(([id, label, tip]) => {
               const selected = () => activeTab() === id;
@@ -631,6 +651,14 @@ export function TradingApp(props: TradingAppProps) {
           <View class="flex-1 min-h-0">
             <If when={activeTab() === "market"}>
               <MarketView
+                session={session()}
+                widths={marketWidths}
+                onResize={(list, ticket) => marketWidths.set({ list, ticket })}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+                positionsError={positionsError}
+                openError={openOrdersError}
+                onRefreshActivity={() => { void refreshOrders(); void refreshAccount(); }}
                 watchlist={watchlist}
                 instruments={instruments}
                 selectedCategory={selectedCategory}

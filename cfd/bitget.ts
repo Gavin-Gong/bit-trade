@@ -39,7 +39,7 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     if (!data && active) return active;
     async function perform() {
       const now = Date.now(), at = Math.max(now, next.get(endpoint) ?? 0);
-      next.set(endpoint, at + (["account/fund-detail", "trade/place-order", "trade/cancel-order"].includes(endpoint) ? 1000 : 100));
+      next.set(endpoint, at + (["account/fund-detail", "account/financial-records", "trade/place-order", "trade/cancel-order"].includes(endpoint) ? 1000 : 100));
       if (at > now) await new Promise(resolve => setTimeout(resolve, at - now));
       const stamp = String(Date.now());
       const response = await send("https://api.bitget.com" + path, {
@@ -50,7 +50,11 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
       });
       if (response.status >= 500 || response.status === 408) throw new BitgetError(String(response.status), "交易所暂时未能确认请求", true);
       if (response.status === 429) throw new BitgetError("429", messages["429"]);
-      const envelope = record(await response.json());
+      // Bitget sends ledger IDs as JSON integers that can exceed JS safe integer precision.
+      const envelope = record(endpoint === "account/financial-records"
+        ? JSON.parse((await response.text()).replace(/("(?:[^"\\]|\\.)*")(\s*:\s*)(\d+)(?=\s*[,}])/g,
+          (match, key, separator, digits) => key === '"id"' || key === '"orderId"' ? key + separator + '"' + digits + '"' : match))
+        : await response.json());
       if (typeof envelope.code !== "string") throw new Error("Bitget 响应缺少状态码");
       if (!response.ok || envelope.code !== "00000") {
         const code = envelope.code === "00000" ? String(response.status) : envelope.code;
@@ -102,6 +106,21 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     positions: async () => rows<Position>(await request("trade/current-positions"), ["positionId", "symbol", "side", "qty", "openPrice", "unrealizedPnl", "totalProfit"]),
     orders: async symbol => rows<Order>(await request("trade/unfilled-order", { symbol }), [...orderKeys, "trxId"]),
     history: async (symbol, query = {}) => rows<HistoricalOrder>(record(await request("trade/history-order", { symbol, ...checkHistory(query, Date.now()) })).list, [...orderKeys, "status", "cumExecQty"]),
+    async closedTrades(startTime, endTime, cursor?: string) {
+      const limit = 50;
+      const data = await request("account/financial-records", { startTime, endTime, cursor, limit });
+      if (!Array.isArray(data)) throw new Error("资金流水格式无效");
+      const trades = data.map(record).filter(r => r.symbol && Number(r.closePrice) > 0 && Number(r.qty) > 0).map(r => {
+        if (r.balanceChange == null || !Number.isFinite(Number(r.balanceChange)) || r.orderId == null || r.id == null) {
+          throw new Error("平仓流水缺少结算信息");
+        }
+        return { id: String(r.id), orderId: String(r.orderId), symbol: String(r.symbol), qty: String(r.qty),
+          openPrice: String(r.openPrice), closePrice: String(r.closePrice), time: Number(r.ts), netPnl: String(r.balanceChange) };
+      });
+      const last = data[data.length - 1];
+      const nextCursor = data.length === limit && last?.id != null ? String(last.id) : undefined;
+      return { trades, nextCursor: nextCursor !== cursor ? nextCursor : undefined };
+    },
     place: async order => row<{trxId: string}>(await request("trade/place-order", {}, order), ["trxId"]),
     async cancel(orderId) { await request("trade/cancel-order", {}, { orderId }); return null; },
     async close(positionId, qty) { await request("trade/close-positions", {}, { positionId, qty }); return null; },

@@ -28,6 +28,11 @@ export interface Position {
   positionId: string; symbol: string; side: Side; qty: string; openPrice: string;
   unrealizedPnl: string; totalProfit: string;
 }
+export interface ClosedTrade {
+  id: string; orderId: string; symbol: string; qty: string; openPrice: string; closePrice: string;
+  netPnl: string; time: number;
+}
+export interface ClosedTradePage { trades: ClosedTrade[]; nextCursor?: string }
 export interface HistoryQuery { limit?: number; pageNo?: number; cursor?: string; startTime?: number; endTime?: number }
 export interface CfdApi {
   instruments(): Promise<Instrument[]>;
@@ -37,6 +42,7 @@ export interface CfdApi {
   positions(): Promise<Position[]>;
   orders(symbol: string): Promise<Order[]>;
   history(symbol: string, query?: HistoryQuery): Promise<HistoricalOrder[]>;
+  closedTrades(startTime: number, endTime: number, cursor?: string): Promise<ClosedTradePage>;
   place(order: PlaceOrder): Promise<{ trxId: string }>;
   cancel(orderId: string): Promise<null>;
   close(positionId: string, qty: string): Promise<null>;

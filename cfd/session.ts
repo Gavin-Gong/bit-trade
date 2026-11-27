@@ -14,6 +14,7 @@ export class CfdSession {
   funds() { return this.api.funds(); }
   orders(symbol: string) { return this.api.orders(symbol); }
   history(symbol: string, query?: HistoryQuery) { return this.api.history(symbol, query); }
+  closedTrades(startTime: number, endTime: number, cursor?: string) { return this.api.closedTrades(startTime, endTime, cursor); }
   positions() { return this.api.positions(); }
 
   private async exclusive<T>(action: () => Promise<T>) {

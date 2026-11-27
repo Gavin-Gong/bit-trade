@@ -1,7 +1,9 @@
 import { effect, Scroll, signal, Text, View, windowSize } from "nsh";
-import { Input } from "nsh/base";
+import { Input, ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { isStale, validateOrder } from "../cfd/model";
 import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
+import type { CfdSession } from "../cfd";
+import { ClosedTrades } from "./ClosedTrades";
 import { CandleChart } from "./CandleChart";
 import {
   categorizeSymbol,
@@ -20,6 +22,14 @@ import type { SymbolCategory } from "./format";
 import { LucideIcon } from "./Icons";
 
 export interface MarketViewProps {
+  session: CfdSession;
+  widths: () => { list: number; ticket: number };
+  onResize: (list: number, ticket: number) => void;
+  favorites: () => string[];
+  onToggleFavorite: (symbol: string) => void;
+  positionsError: () => string | null;
+  openError: () => string | null;
+  onRefreshActivity: () => void;
   instruments: () => MarketListing[];
   watchlist: () => MarketListing[];
   selectedCategory: () => SymbolCategory;
@@ -55,7 +65,9 @@ export function MarketView(props: MarketViewProps) {
   const limitPrice = signal("");
   const takeProfit = signal("");
   const stopLoss = signal("");
-  const bottomTab = signal<"positions" | "orders">("positions");
+  const bottomTab = signal<"positions" | "orders" | "closed">("positions");
+  const collapsed = signal(false);
+  const currentOnly = signal(false);
 
   const isWide = () => windowSize().width >= 960;
   const activeListing = () => props.instruments().find((i) => i.symbol === props.selectedSymbol());
@@ -76,6 +88,7 @@ export function MarketView(props: MarketViewProps) {
 
   const filteredWatchlist = () => {
     const cat = props.selectedCategory();
+    if (cat === "favorites") return props.watchlist().filter(i => props.favorites().includes(i.symbol));
     return props.watchlist().filter(
       (item) => categorizeSymbol(item.symbol, item.rule?.symbolCategory) === cat,
     );
@@ -127,7 +140,7 @@ export function MarketView(props: MarketViewProps) {
     }
   };
 
-  const symbolPositions = () => props.positions().filter((p) => p.symbol === props.selectedSymbol());
+  const symbolPositions = () => props.positions().filter((p) => !currentOnly() || p.symbol === props.selectedSymbol());
   const symbolOrders = () => props.openOrders().filter((o) => o.symbol === props.selectedSymbol());
 
   function fillLimitFromQuote(source: "bid" | "ask") {
@@ -145,7 +158,7 @@ export function MarketView(props: MarketViewProps) {
         "border-r border-border": isWide(),
         "border-b border-border": !isWide(),
       }}
-      style={isWide() ? { width: 204 } : undefined}
+      style={isWide() ? { flex: 1 } : { height: 210 }}
     >
       {/* Category Tabs */}
       <View role="tablist" class="flex-row items-center border-b border-border px-1">
@@ -186,7 +199,7 @@ export function MarketView(props: MarketViewProps) {
           when={filteredWatchlist().length > 0}
           else={
             <View class="py-8 px-3 items-center">
-              <Text class="text-[11px] text-muted-foreground">该分类暂无品种</Text>
+              <Text class="text-[11px] text-muted-foreground">{props.selectedCategory() === "favorites" ? "点击品种名称旁的星标加入自选" : "该分类暂无品种"}</Text>
             </View>
           }
         >
@@ -268,6 +281,15 @@ export function MarketView(props: MarketViewProps) {
               <Text testID="active-symbol-title" class="text-sm font-bold text-foreground">
                 {props.selectedSymbol() || "未选择"}
               </Text>
+              <If when={activeListing()}>
+                <View testID="favorite-toggle" role="checkbox" accessibilityLabel="自选品种"
+                  accessibilityState={{ checked: props.favorites().includes(props.selectedSymbol()) }}
+                  onPress={() => props.onToggleFavorite(props.selectedSymbol())} class="px-1 cursor-pointer">
+                  <Text class="text-base" classList={{ "text-amber-500": props.favorites().includes(props.selectedSymbol()), "text-muted-foreground": !props.favorites().includes(props.selectedSymbol()) }}>
+                    {props.favorites().includes(props.selectedSymbol()) ? "★" : "☆"}
+                  </Text>
+                </View>
+              </If>
               <If when={activeListing()}>
                 {(listing) => (
                   <Text class="text-[11px] text-muted-foreground">
@@ -393,71 +415,45 @@ export function MarketView(props: MarketViewProps) {
         onRetry={props.onRetryCandles}
       />
 
-      {/* Flush Current-Symbol Positions & Open Orders Strip */}
       <View class="border-t border-border bg-background">
-        <View class="flex-row items-center justify-between px-3 border-b border-border/60">
-          <View class="flex-row items-center gap-3">
-            <View
-              testID="market-subtab-positions"
-              role="tab"
-              accessibilityState={{ selected: bottomTab() === "positions" }}
-              onPress={() => bottomTab.set("positions")}
-              class="py-1.5 border-b-2 cursor-pointer"
-              classList={{
-                "border-primary": bottomTab() === "positions",
-                "border-transparent": bottomTab() !== "positions",
-              }}
-            >
-              <Text
-                class="text-[11px] font-semibold"
-                classList={{
-                  "text-foreground": bottomTab() === "positions",
-                  "text-muted-foreground": bottomTab() !== "positions",
-                }}
-              >
-                本品种持仓 ({symbolPositions().length})
-              </Text>
-            </View>
-            <View
-              testID="market-subtab-orders"
-              role="tab"
-              accessibilityState={{ selected: bottomTab() === "orders" }}
-              onPress={() => bottomTab.set("orders")}
-              class="py-1.5 border-b-2 cursor-pointer"
-              classList={{
-                "border-primary": bottomTab() === "orders",
-                "border-transparent": bottomTab() !== "orders",
-              }}
-            >
-              <Text
-                class="text-[11px] font-semibold"
-                classList={{
-                  "text-foreground": bottomTab() === "orders",
-                  "text-muted-foreground": bottomTab() !== "orders",
-                }}
-              >
-                本品种挂单 ({symbolOrders().length})
-              </Text>
-            </View>
+        <View class="flex-row items-center justify-between flex-wrap px-2 border-b border-border/60">
+          <View role="tablist" class="flex-row items-center gap-2">
+            {([["positions", "持仓"], ["orders", "当前挂单"], ["closed", "已平仓"]] as const).map(([id, label]) => (
+              <View testID={`market-subtab-${id}`} role="tab" accessibilityState={{ selected: bottomTab() === id }}
+                onPress={() => { bottomTab.set(id); collapsed.set(false); if (id !== "closed") props.onRefreshActivity(); }}
+                class="py-2 border-b-2 cursor-pointer" classList={{ "border-primary": bottomTab() === id, "border-transparent": bottomTab() !== id }}>
+                <Text class="text-[11px] font-semibold" classList={{ "text-foreground": bottomTab() === id, "text-muted-foreground": bottomTab() !== id }}>{label}</Text>
+              </View>
+            ))}
           </View>
-          <View
-            role="button"
-            tooltip={bottomTab() === "positions" ? "查看全部持仓" : "进入订单页"}
-            accessibilityLabel={bottomTab() === "positions" ? "查看全部持仓" : "进入订单页"}
-            onPress={() => props.onNavigateTab(bottomTab() === "positions" ? "account" : "orders")}
-            class="w-6 h-6 rounded items-center justify-center hover:bg-secondary cursor-pointer"
-          >
-            <LucideIcon name="arrow-up-right" size={13} tone="muted" />
+          <View class="flex-row items-center gap-2">
+            <If when={bottomTab() !== "orders"} else={<Text class="text-[11px] text-muted-foreground">{props.selectedSymbol()}</Text>}>
+              <View testID="activity-current-only" role="checkbox" accessibilityState={{ checked: currentOnly() }}
+                onPress={() => currentOnly.update(v => !v)} class="p-1 cursor-pointer">
+                <Text class="text-[11px]" classList={{ "text-primary": currentOnly(), "text-muted-foreground": !currentOnly() }}>{currentOnly() ? "☑" : "☐"} 仅当前品种</Text>
+              </View>
+            </If>
+            <View role="button" accessibilityLabel="查看订单记录" tooltip="查看订单记录" onPress={() => props.onNavigateTab("orders")} class="p-1 cursor-pointer">
+              <LucideIcon name="arrow-up-right" size={13} tone="muted" />
+            </View>
+            <View testID="activity-collapse" role="button" accessibilityLabel={collapsed() ? "展开面板" : "收起面板"}
+              onPress={() => collapsed.update(v => !v)} class="p-1 cursor-pointer">
+              <Text class="text-[11px] text-muted-foreground">{collapsed() ? "展开" : "收起"}</Text>
+            </View>
           </View>
         </View>
-
-        <View class="min-h-[72px] max-h-[132px]">
+        <If when={!collapsed()}><View testID="activity-content" class="h-[132px]">
+          <If when={bottomTab() === "closed"}><ClosedTrades session={props.session} symbol={() => currentOnly() ? props.selectedSymbol() : undefined} /></If>
+          <If when={bottomTab() !== "closed"}>
+          <If when={bottomTab() === "positions" ? props.positionsError() : props.openError()}>
+            {err => <Text class="text-[11px] text-rose-500 px-3">{err()}</Text>}
+          </If>
           <If
             when={bottomTab() === "positions"}
             else={
               <If
                 when={symbolOrders().length > 0}
-                else={<Text class="text-[11px] text-muted-foreground py-5 text-center">当前品种暂无挂单</Text>}
+                else={<Text class="text-[11px] text-muted-foreground py-5 text-center">{props.openError() ? "" : "当前品种暂无挂单"}</Text>}
               >
                 <Scroll class="flex-1">
                   <Each of={symbolOrders()} key={(o) => o.orderId}>
@@ -504,7 +500,7 @@ export function MarketView(props: MarketViewProps) {
           >
             <If
               when={symbolPositions().length > 0}
-              else={<Text class="text-[11px] text-muted-foreground py-5 text-center">当前品种暂无持仓</Text>}
+              else={<Text class="text-[11px] text-muted-foreground py-5 text-center">{props.positionsError() ? "" : currentOnly() ? "当前品种暂无持仓" : "暂无持仓"}</Text>}
             >
               <Scroll class="flex-1">
                 <Each of={symbolPositions()} key={(p) => p.positionId}>
@@ -558,7 +554,8 @@ export function MarketView(props: MarketViewProps) {
               </Scroll>
             </If>
           </If>
-        </View>
+          </If>
+        </View></If>
       </View>
     </View>
   );
@@ -572,7 +569,7 @@ export function MarketView(props: MarketViewProps) {
         "border-l border-border": isWide(),
         "border-t border-border": !isWide(),
       }}
-      style={isWide() ? { width: 272 } : undefined}
+      style={isWide() ? { flex: 1 } : undefined}
     >
       <View class="flex-row items-center justify-between px-3 py-2 border-b border-border">
         <Text class="text-xs font-semibold text-foreground">下单</Text>
@@ -889,11 +886,11 @@ export function MarketView(props: MarketViewProps) {
         </Scroll>
       }
     >
-      <View class="flex-1 flex-row min-h-0">
-        {watchlistSection()}
-        {centerSection()}
-        {ticketSection()}
-      </View>
+      <ResizablePanelGroup onResize={e => props.onResize(e.sizes[0], e.sizes[2])} handleAccessibilityLabel="调整行情面板宽度" handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+        <ResizablePanel size={props.widths().list} minSize={174} maxSize={420} fixed>{watchlistSection()}</ResizablePanel>
+        <ResizablePanel minSize={390}>{centerSection()}</ResizablePanel>
+        <ResizablePanel size={props.widths().ticket} minSize={218} maxSize={420} fixed>{ticketSection()}</ResizablePanel>
+      </ResizablePanelGroup>
     </If>
   );
 }

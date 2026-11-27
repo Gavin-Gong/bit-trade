@@ -74,9 +74,10 @@ export function formatShortDateTime(ts: string | number | undefined): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export type SymbolCategory = "metals" | "indices" | "forex" | "commodities" | "other";
+export type SymbolCategory = "favorites" | "metals" | "indices" | "forex" | "commodities" | "other";
 
 export const SYMBOL_CATEGORIES: { id: SymbolCategory; label: string }[] = [
+  { id: "favorites", label: "自选" },
   { id: "metals", label: "金属" },
   { id: "indices", label: "指数" },
   { id: "forex", label: "外汇" },

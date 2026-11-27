@@ -47,6 +47,31 @@ async function marketNetwork(permType: string) {
 const denied = { body: { code: "40014" } };
 const classicInfoUrl = "https://api.bitget.com/api/v2/spot/account/info";
 
+test("restores the last credential profile from Keychain and keeps a write-capable demo key in paper mode", async () => {
+  const reads: string[] = [];
+  const modules = { process: { platform: "macos", run: (_command: string, args: string[]) => {
+    const slot = args[args.indexOf("-a") + 1];
+    reads.push(slot);
+    const creds = { apiKey: slot, secret: "fixture-secret", passphrase: "fixture-pass" };
+    return { code: 0, stdout: Buffer.from(JSON.stringify(creds)).toString("base64") };
+  } } };
+  const network = await marketNetwork("read_and_write");
+  const app = await open("./App.tsx", { ...desktop, network, modules });
+  await app.waitFor("text:已载入保存的凭证");
+  await app.press("id:credential-profile-demo");
+  await app.waitFor("text:验证并连接");
+  await app.press("id:remember-credentials");
+  await app.press("id:connect-account-btn");
+  await app.waitFor("text:模拟账户 · Bitget 行情");
+  expect(reads).toEqual(["single-account", "paper-account"]);
+  expect(app.storage().lastCredentialProfile).toBe("demo");
+  expect(JSON.stringify(app.storage())).not.toContain("fixture-secret");
+  const next = await open("./App.tsx", { ...desktop, storage: app.storage(), network, modules });
+  await next.waitFor("text:已载入保存的凭证");
+  expect(reads[reads.length - 1]).toBe("paper-account");
+  expect(next.requests().length).toBe(0);
+});
+
 test("40014 on UTA account info still admits a verified classic key to paper trading", async () => {
   const app = await open("./App.tsx", { ...desktop, network: {
     [infoUrl]: denied, [cfdUrl + "account/instruments"]: denied,
@@ -233,6 +258,59 @@ test("renders categorized watchlist defaulting to metals XAU, hides brand/bid-as
 
   await app.keyboard.press("mod+1");
   await app.waitFor("id:order-ticket");
+});
+
+test("remembers favorite symbols and lets the user resize the market list", async () => {
+  const entry = "./tests/fixtures/EdgeStatesApp.tsx";
+  const app = await open(entry, desktop);
+  await app.waitFor("id:symbol-item-XAUUSD");
+  expect(app.texts().indexOf("自选") < app.texts().indexOf("金属")).toBe(true);
+  const before = app.layout("id:watchlist-panel")!.width;
+  await app.drag("label:调整行情面板宽度 >> nth=0", { x: 64 });
+  expect(app.layout("id:watchlist-panel")!.width > before + 30).toBe(true);
+  const resized = app.layout("id:watchlist-panel")!.width;
+  await app.press("id:nav-tab-orders");
+  await app.press("id:nav-tab-market");
+  expect(app.layout("id:watchlist-panel")!.width).toBe(resized);
+  await app.press("id:symbol-item-XAGUSD");
+  await app.press("id:favorite-toggle");
+  await app.press("id:watchlist-cat-favorites");
+  expect(app.shows("id:symbol-item-XAUUSD")).toBe(false);
+  const next = await open(entry, { ...desktop, storage: app.storage() });
+  await next.waitFor("id:symbol-item-XAGUSD");
+  expect(next.shows("id:symbol-item-XAUUSD")).toBe(false);
+  await next.press("id:favorite-toggle");
+  expect(next.shows("id:symbol-item-XAGUSD")).toBe(false);
+});
+
+test("shows other-terminal fills and settled PnL and filters all-account positions on demand", async () => {
+  const venue = await marketNetwork("read_and_write");
+  const holding = { positionId: "external", symbol: "EURUSD", side: "buy", qty: "1", openPrice: "1.2", unrealizedPnl: "3", totalProfit: "3" };
+  const order = { orderId: "123456789012345678", symbol: "XAUUSD", side: "sell", price: "102", qty: "1", cumExecQty: "1", orderType: "market", status: "filled" };
+  const settlement = { symbol: order.symbol, qty: 1, id: "ledger", orderId: order.orderId, closePrice: 102, openPrice: 100, ts: Date.now(), cashFlow: 2, fee: -0.5, swap: -0.25, balanceChange: 1.25 };
+  const ok = (data: unknown) => ({ body: { code: "00000", data } });
+  const app = await open("./App.tsx", { ...desktop, network: { ...venue,
+    [cfdUrl + "trade/current-positions"]: ok([holding]),
+    [cfdUrl + "trade/history-order*"]: ok({ list: [order] }),
+    [cfdUrl + "account/financial-records*"]: ok([settlement]),
+  } });
+  await enterCredentials(app);
+  await app.waitFor("id:quick-close-external");
+  await app.press("id:activity-current-only");
+  expect(app.shows("id:quick-close-external")).toBe(false);
+  await app.press("id:activity-collapse");
+  expect(app.shows("id:activity-content")).toBe(false);
+  await app.press("id:activity-collapse");
+  await app.press("id:activity-current-only");
+  await app.waitFor("id:quick-close-external");
+  await app.press("id:market-subtab-closed");
+  await app.waitFor("id:closed-trade-" + order.orderId);
+  expect(app.texts()).toContain("+1.25");
+  await app.press("id:nav-tab-orders");
+  await app.waitFor("id:history-order-row-" + order.orderId);
+  await app.press("id:history-range-90d");
+  await app.waitFor("id:history-order-row-" + order.orderId);
+  expect(app.requests().every(r => r.method === "GET")).toBe(true);
 });
 
 test("places a limit order on XAUUSD, verifies margin reservation, cancels by orderId and confirms cancelled history", async () => {

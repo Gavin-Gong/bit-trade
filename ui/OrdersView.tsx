@@ -10,13 +10,13 @@ export interface OrdersViewProps {
   historyOrders: () => HistoricalOrder[];
   historyPage: () => number;
   historyHasNext: () => boolean;
-  historyDays: () => 7 | 30;
+  historyDays: () => 7 | 30 | 60 | 90;
   loading: () => boolean;
   openError: () => string | null;
   historyError: () => string | null;
   tradeBusy: () => boolean;
   onSelectSymbol: (symbol: string) => void;
-  onHistoryDaysChange: (days: 7 | 30) => void;
+  onHistoryDaysChange: (days: 7 | 30 | 60 | 90) => void;
   onPrevHistoryPage: () => void;
   onNextHistoryPage: () => void;
   onRefresh: () => void;
@@ -196,10 +196,10 @@ export function OrdersView(props: OrdersViewProps) {
         <View class="flex-row items-center justify-between flex-wrap gap-2 px-4 py-2 border-b border-border/70 bg-muted/20">
           <View class="flex-row items-center gap-2">
             <Text class="text-xs font-semibold text-foreground">历史订单</Text>
-            <Text class="text-[11px] text-muted-foreground">单次查询最多 30 天，支持近 90 天回溯</Text>
+            <Text class="text-[11px] text-muted-foreground">{props.selectedSymbol()}</Text>
           </View>
           <View class="flex-row items-center gap-1">
-            {([7, 30] as const).map((days) => (
+            {([7, 30, 60, 90] as const).map((days) => (
               <View
                 testID={`history-range-${days}d`}
                 role="button"
@@ -218,7 +218,7 @@ export function OrdersView(props: OrdersViewProps) {
                     "text-muted-foreground": props.historyDays() !== days,
                   }}
                 >
-                  近 {days} 天
+                  {days <= 30 ? `近 ${days} 天` : `${days - 30}–${days} 天前`}
                 </Text>
               </View>
             ))}
@@ -234,8 +234,11 @@ export function OrdersView(props: OrdersViewProps) {
                 <View testID="history-orders-empty" class="py-8 px-4 items-center gap-1">
                   <Text class="text-xs font-medium text-foreground">当前时间范围内暂无历史订单</Text>
                   <Text class="text-[11px] text-muted-foreground">
-                    成交、部分成交或撤销的订单会在历史记录中按时间倒序展示。
+                    {props.selectedSymbol()}
                   </Text>
+                  <If when={props.historyPage() > 1}><View role="button" onPress={props.onPrevHistoryPage} class="p-1 cursor-pointer">
+                    <Text class="text-xs text-primary">返回上一页</Text>
+                  </View></If>
                 </View>
               }
             >

@@ -1,4 +1,5 @@
-import { batch, mount, signal, View } from "nsh";
+import { batch, mount, signal, Storage, View } from "nsh";
+import { paperAccount } from "./cfd";
 import type { ConnectedAccount } from "./cfd";
 import { AccountDialog } from "./ui/AccountDialog";
 import { TradingApp } from "./ui/TradingApp";
@@ -18,8 +19,10 @@ function App() {
 
   function switchToPaper() {
     const current = account();
-    if (current) enter({ ...current, mode: "demo", market: current.quoteWatchlist ? "local" : current.market,
-      quoteWatchlist: false, initialInstruments: undefined, warning: undefined, session: current.paperSession() });
+    if (current) {
+      void Storage.setItem("lastCredentialProfile", "demo-from-live").catch(() => {});
+      enter(paperAccount(current));
+    }
   }
 
   return (

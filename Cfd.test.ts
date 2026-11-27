@@ -47,6 +47,23 @@ test("reads CFD history when Bitget returns an order ID without a request ID", a
   expect(await api.history(symbol)).toEqual([entry]);
 });
 
+test("keeps full ledger IDs and advances past non-trade records", async () => {
+  const ledger = { symbol, qty: 1, openPrice: 2620, closePrice: 2619, balanceChange: -1.5, ts: Date.now() };
+  const row = JSON.stringify(ledger).slice(0, -1) + ',"id":12345678901234567891,"orderId":12345678901234567893}';
+  const empty = '{"id":12345678901234567899,"qty":0,"symbol":""}';
+  const api = liveApi(credentials, async url => {
+    const more = String(url).includes("cursor=12345678901234567899");
+    const page = more ? [] : [row, ...Array(49).fill(empty)];
+    return new Response('{"code":"00000","data":[' + page.join(",") + ']}');
+  });
+  const end = Date.now();
+  const page = await api.closedTrades(end - 1000, end);
+  expect(page.trades.length).toBe(1);
+  expect(page.trades[0].orderId).toBe("12345678901234567893");
+  expect(page.nextCursor).toBe("12345678901234567899");
+  expect((await api.closedTrades(end - 1000, end, page.nextCursor)).trades).toEqual([]);
+});
+
 test("preserves suffixes, sends documented keys, sorts candles and coalesces fund reads", async () => {
   const paths: string[] = [], bodies: unknown[] = [];
   const api = liveApi(credentials, async (url, init) => {
@@ -99,6 +116,8 @@ test("market fill, partial close and final close update the selected position an
   expect(await session.positions()).toEqual([]);
   expect((await session.funds()).balance).toBe("9997");
   expect((await session.history(symbol)).length).toBe(3);
+  const { trades } = await session.closedTrades(0, Date.now());
+  expect(trades.map(t => [t.orderId, t.netPnl])).toEqual([["O1003", "-2"], ["O1002", "-1"]]);
 });
 
 test("only a denied live specification read delegates contract rules to the exchange", async () => {
