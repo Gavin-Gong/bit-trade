@@ -101,6 +101,7 @@ export function TradingApp(props: TradingAppProps) {
     void Storage.setItem("favoriteSymbols", JSON.stringify(next)).catch(() => showNotice("warn", "未能保存自选品种"));
   }
   const marketWidths = signal({ list: 218, ticket: 272 });
+  const activityHeight = signal(166);
   const watchlist = signal<MarketListing[]>([]);
 
   // Loading & error states
@@ -673,6 +674,8 @@ export function TradingApp(props: TradingAppProps) {
               <MarketView
                 session={session()}
                 widths={marketWidths}
+                activityHeight={activityHeight}
+                onActivityResize={height => activityHeight.set(height)}
                 onResize={(list, ticket) => marketWidths.set({ list, ticket })}
                 favorites={favorites}
                 onToggleFavorite={toggleFavorite}

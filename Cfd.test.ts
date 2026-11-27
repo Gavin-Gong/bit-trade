@@ -64,6 +64,22 @@ test("keeps full ledger IDs and advances past non-trade records", async () => {
   expect((await api.closedTrades(end - 1000, end, page.nextCursor)).trades).toEqual([]);
 });
 
+test("follows the live ledger cursor independently of page size and ignores a repeated cursor", async () => {
+  const entry = { id: "42", orderId: "84", symbol, qty: 1, openPrice: 100, closePrice: 98, ts: 1000, balanceChange: -2.25 };
+  const cursor = "next/42";
+  const api = liveApi(credentials, async url => {
+    const more = String(url).includes("cursor=next%2F42");
+    const list = more ? [{ id: "41", qty: 0 }] : [entry];
+    return new Response(JSON.stringify({ code: "00000", data: { list, cursor } }));
+  });
+  const first = await api.closedTrades(0, 2000);
+  expect(first.trades[0].netPnl).toBe("-2.25");
+  expect(first.nextCursor).toBe(cursor);
+  const second = await api.closedTrades(0, 2000, first.nextCursor);
+  expect(second.trades).toEqual([]);
+  expect(second.nextCursor).toBeUndefined();
+});
+
 test("preserves suffixes, sends documented keys, sorts candles and coalesces fund reads", async () => {
   const paths: string[] = [], bodies: unknown[] = [];
   const api = liveApi(credentials, async (url, init) => {

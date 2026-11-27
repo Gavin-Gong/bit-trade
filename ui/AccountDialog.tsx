@@ -8,7 +8,6 @@ export interface AccountDialogProps {
   open: () => boolean;
   onClose?: () => void;
   onConnect: (account: ConnectedAccount, warning?: string) => void;
-  onSwitchDemo?: () => void;
 }
 
 export function AccountDialog(props: AccountDialogProps) {
@@ -16,8 +15,7 @@ export function AccountDialog(props: AccountDialogProps) {
   const secret = signal("");
   const passphrase = signal("");
   const saveToKeychain = signal(true);
-  const profile = signal<"live" | "demo">("live");
-  let useLiveFallback = false;
+  const paperTrading = signal(false);
   const busy = signal(false);
   const status = signal<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
 
@@ -25,9 +23,7 @@ export function AccountDialog(props: AccountDialogProps) {
     busy.set(true);
     status.set(null);
     try {
-      let stored = await loadCredentials(profile());
-      const borrowed = !stored && useLiveFallback;
-      if (borrowed) stored = await loadCredentials("live");
+      const stored = await loadCredentials();
       if (!stored) {
         if (!automatic) status.set({ tone: "info", text: "此账户尚未保存凭证" });
       } else {
@@ -35,7 +31,7 @@ export function AccountDialog(props: AccountDialogProps) {
           apiKey.set(stored.apiKey);
           secret.set(stored.secret);
           passphrase.set(stored.passphrase);
-          status.set({ tone: "ok", text: borrowed ? "已载入实盘凭证用于模拟" : "已载入保存的凭证" });
+          status.set({ tone: "ok", text: "已载入保存的凭证" });
         });
       }
     } catch (e) {
@@ -45,25 +41,19 @@ export function AccountDialog(props: AccountDialogProps) {
     }
   }
 
-  async function selectProfile(next: "live" | "demo", fromLive = false) {
-    profile.set(next);
-    useLiveFallback = fromLive;
-    apiKey.set("");
-    secret.set("");
-    passphrase.set("");
-    await handleLoadKeychain(true);
-  }
   busy.set(true);
-  void Storage.getItem("lastCredentialProfile").catch(() => null).then(last =>
-    selectProfile(last === "demo" || last === "demo-from-live" ? "demo" : "live", last === "demo-from-live"));
+  void (async () => {
+    const last = await Storage.getItem("tradingMode").catch(() => null)
+      ?? await Storage.getItem("lastCredentialProfile").catch(() => null);
+    paperTrading.set(last === "demo" || last === "demo-from-live");
+    await handleLoadKeychain(true);
+  })();
 
   async function handleForgetKeychain() {
     busy.set(true);
     status.set(null);
     try {
-      await forgetCredentials(profile());
-      useLiveFallback = false;
-      await Storage.setItem("lastCredentialProfile", profile());
+      await forgetCredentials();
       apiKey.set("");
       secret.set("");
       passphrase.set("");
@@ -89,13 +79,14 @@ export function AccountDialog(props: AccountDialogProps) {
     status.set(null);
     try {
       const verified = await connectAccount(creds);
-      const account = profile() === "demo" && verified.mode === "live" ? paperAccount(verified) : verified;
+      const account = paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
       let warning: string | undefined;
       if (saveToKeychain()) {
-        try { await saveCredentials(creds, account.mode); }
+        try { await saveCredentials(creds); }
         catch { warning = "凭证未能保存到 macOS 钥匙串"; }
       }
-      await Storage.setItem("lastCredentialProfile", account.mode).catch(() => {});
+      paperTrading.set(account.mode === "demo");
+      await Storage.setItem("tradingMode", account.mode).catch(() => {});
       props.onConnect(account, warning);
     } catch (e) {
       status.set({ tone: "error", text: e instanceof Error ? e.message : "连接 Bitget 失败" });
@@ -140,15 +131,6 @@ export function AccountDialog(props: AccountDialogProps) {
         </View></If>
       </View>
 
-      <View role="tablist" class="flex-row gap-1 rounded-md bg-secondary p-1">
-        {(["live", "demo"] as const).map(mode => (
-          <View testID={`credential-profile-${mode}`} role="tab" accessibilityState={{ selected: profile() === mode }}
-            onPress={() => { if (!busy() && profile() !== mode) void selectProfile(mode); }}
-            class="flex-1 items-center py-1 rounded cursor-pointer" classList={{ "bg-background": profile() === mode }}>
-            <Text class="text-xs font-semibold text-foreground">{mode === "live" ? "实盘" : "模拟"}</Text>
-          </View>
-        ))}
-      </View>
       <View class="gap-2.5">
         <View class="gap-1">
           <Text class="text-[11px] font-medium text-foreground">API Key</Text>
@@ -211,7 +193,7 @@ export function AccountDialog(props: AccountDialogProps) {
               }}
             >
               <If when={saveToKeychain()}>
-                <LucideIcon name="check" size={10} tone="white" strokeWidth={3} />
+                <LucideIcon name="check" size={10} tone="primary-foreground" strokeWidth={3} />
               </If>
             </View>
             <Text class="text-[11px] text-muted-foreground">在钥匙串记住此账户</Text>
@@ -267,16 +249,13 @@ export function AccountDialog(props: AccountDialogProps) {
       </If>
 
       <View class="flex-row items-center justify-end gap-2 pt-2 border-t border-border">
-        <If when={!!props.onSwitchDemo}><View
-          testID="use-demo-btn"
-          role="button"
-          onPress={() => { if (!busy()) props.onSwitchDemo?.(); }}
-          class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
-        >
-          <Text class="text-xs font-medium text-foreground">
-            使用模拟账户
-          </Text>
-        </View></If>
+        <View testID="paper-trading" role="checkbox" accessibilityLabel="模拟交易" accessibilityState={{ checked: paperTrading(), disabled: busy() }}
+          onPress={() => { if (!busy()) paperTrading.update(v => !v); }} class="flex-row items-center gap-1.5 mr-auto cursor-pointer">
+          <View class="w-3.5 h-3.5 rounded border items-center justify-center" classList={{ "bg-primary border-primary": paperTrading(), "border-input": !paperTrading() }}>
+            <If when={paperTrading()}><LucideIcon name="check" size={10} tone="primary-foreground" strokeWidth={3} /></If>
+          </View>
+          <Text class="text-xs text-foreground">模拟交易</Text>
+        </View>
         <View
           testID="connect-account-btn"
           role="button"

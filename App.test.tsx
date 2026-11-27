@@ -47,7 +47,7 @@ async function marketNetwork(permType: string) {
 const denied = { body: { code: "40014" } };
 const classicInfoUrl = "https://api.bitget.com/api/v2/spot/account/info";
 
-test("restores the last credential profile from Keychain and keeps a write-capable demo key in paper mode", async () => {
+test("reuses the same saved key across modes and restores the paper trading choice", async () => {
   const reads: string[] = [];
   const modules = { process: { platform: "macos", run: (_command: string, args: string[]) => {
     const slot = args[args.indexOf("-a") + 1];
@@ -58,18 +58,24 @@ test("restores the last credential profile from Keychain and keeps a write-capab
   const network = await marketNetwork("read_and_write");
   const app = await open("./App.tsx", { ...desktop, network, modules });
   await app.waitFor("text:已载入保存的凭证");
-  await app.press("id:credential-profile-demo");
+  await app.press("id:paper-trading");
   await app.waitFor("text:验证并连接");
   await app.press("id:remember-credentials");
   await app.press("id:connect-account-btn");
   await app.waitFor("text:模拟账户 · Bitget 行情");
-  expect(reads).toEqual(["single-account", "paper-account"]);
-  expect(app.storage().lastCredentialProfile).toBe("demo");
+  expect(reads).toEqual(["single-account"]);
+  expect(app.storage().tradingMode).toBe("demo");
   expect(JSON.stringify(app.storage())).not.toContain("fixture-secret");
   const next = await open("./App.tsx", { ...desktop, storage: app.storage(), network, modules });
   await next.waitFor("text:已载入保存的凭证");
-  expect(reads[reads.length - 1]).toBe("paper-account");
+  expect(reads).toEqual(["single-account", "single-account"]);
   expect(next.requests().length).toBe(0);
+  await next.press("id:remember-credentials");
+  await next.press("id:connect-account-btn");
+  await next.waitFor("text:模拟账户 · Bitget 行情");
+  const legacy = await open("./App.tsx", { ...desktop, storage: { lastCredentialProfile: "demo" }, modules });
+  await legacy.waitFor("text:已载入保存的凭证");
+  expect(reads[reads.length - 1]).toBe("paper-account");
 });
 
 test("40014 on UTA account info still admits a verified classic key to paper trading", async () => {
@@ -142,7 +148,8 @@ test("a verified trade-only write key uses live tickers when account management 
   expect(app.requests().some(r => r.url.includes("market/history-candlestick"))).toBe(true);
   await app.waitFor("text:刷新中...", { state: "gone" });
   await app.press("id:topbar-connect-btn");
-  await app.press("id:use-demo-btn");
+  await app.press("id:paper-trading");
+  await app.press("id:connect-account-btn");
   await app.waitFor("text:模拟账户 · 模拟行情");
   await app.waitFor("id:symbol-item-XAUUSD");
   expect(app.requests().filter(r => r.method === "POST").map(r => r.url)).toEqual([cfdUrl + "trade/place-order"]);
@@ -196,7 +203,8 @@ test("a trading key opens the live account by default and can switch to paper wi
   await app.waitFor("text:实盘账户 · 已连接");
   await app.waitFor("text:4,567.00 USD");
   await app.press("id:topbar-connect-btn");
-  await app.press("id:use-demo-btn");
+  await app.press("id:paper-trading");
+  await app.press("id:connect-account-btn");
   await app.waitFor("text:模拟账户 · Bitget 行情");
   await app.waitFor("text:10,000.00 USD");
   expect(app.requests().filter(r => r.method === "POST").length).toBe(0);
@@ -292,15 +300,20 @@ test("shows other-terminal fills and settled PnL and filters all-account positio
   const app = await open("./App.tsx", { ...desktop, network: { ...venue,
     [cfdUrl + "trade/current-positions"]: ok([holding]),
     [cfdUrl + "trade/history-order*"]: ok({ list: [order] }),
-    [cfdUrl + "account/financial-records*"]: ok([settlement]),
+    [cfdUrl + "account/financial-records*"]: ok({ list: [settlement], cursor: "" }),
   } });
   await enterCredentials(app);
   await app.waitFor("id:quick-close-external");
   await app.press("id:activity-current-only");
   expect(app.shows("id:quick-close-external")).toBe(false);
-  await app.press("id:activity-collapse");
+  const before = app.layout("id:activity-content")!.height;
+  await app.drag("label:调整仓位面板高度", { y: -68 });
+  const resized = app.layout("id:activity-content")!.height;
+  expect(resized).toBeGreaterThan(before + 40);
+  await app.press("label:收起面板");
   expect(app.shows("id:activity-content")).toBe(false);
-  await app.press("id:activity-collapse");
+  await app.press("label:展开面板");
+  expect(app.layout("id:activity-content")!.height).toBe(resized);
   await app.press("id:activity-current-only");
   await app.waitFor("id:quick-close-external");
   await app.press("id:market-subtab-closed");

@@ -68,6 +68,8 @@ const LUCIDE_PATHS = {
     "M12 8v4",
     "M12 16h.01",
   ],
+  "chevron-up": ["m18 15-6-6-6 6"],
+  "chevron-down": ["m6 9 6 6 6-6"],
   "chevron-left": [
     "m15 18-6-6 6-6",
   ],
@@ -109,7 +111,7 @@ const LUCIDE_PATHS = {
 } as const;
 
 export type IconName = keyof typeof LUCIDE_PATHS;
-export type IconTone = "foreground" | "muted" | "primary" | "emerald" | "rose" | "amber" | "white";
+export type IconTone = "foreground" | "muted" | "primary" | "emerald" | "rose" | "amber" | "white" | "primary-foreground";
 
 const compiledPaths = new Map<IconName, Path2D[]>();
 
@@ -131,6 +133,7 @@ function resolveColor(tone: IconTone, dark: boolean): string {
     case "rose": return "#F43F5E";
     case "amber": return "#F59E0B";
     case "white": return "#FFFFFF";
+    case "primary-foreground": return dark ? "#0F172A" : "#F8FAFC";
   }
 }
 

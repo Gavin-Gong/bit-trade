@@ -108,7 +108,9 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     history: async (symbol, query = {}) => rows<HistoricalOrder>(record(await request("trade/history-order", { symbol, ...checkHistory(query, Date.now()) })).list, [...orderKeys, "status", "cumExecQty"]),
     async closedTrades(startTime, endTime, cursor?: string) {
       const limit = 50;
-      const data = await request("account/financial-records", { startTime, endTime, cursor, limit });
+      const response = await request("account/financial-records", { startTime, endTime, cursor, limit });
+      const page = Array.isArray(response) ? undefined : record(response);
+      const data = page ? page.list : response;
       if (!Array.isArray(data)) throw new Error("资金流水格式无效");
       const trades = data.map(record).filter(r => r.symbol && Number(r.closePrice) > 0 && Number(r.qty) > 0).map(r => {
         if (r.balanceChange == null || !Number.isFinite(Number(r.balanceChange)) || r.orderId == null || r.id == null) {
@@ -118,7 +120,9 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
           openPrice: String(r.openPrice), closePrice: String(r.closePrice), time: Number(r.ts), netPnl: String(r.balanceChange) };
       });
       const last = data[data.length - 1];
-      const nextCursor = data.length === limit && last?.id != null ? String(last.id) : undefined;
+      const nextCursor = page
+        ? (typeof page.cursor === "string" && page.cursor && data.length ? page.cursor : undefined)
+        : (data.length === limit && last?.id != null ? String(last.id) : undefined);
       return { trades, nextCursor: nextCursor !== cursor ? nextCursor : undefined };
     },
     place: async order => row<{trxId: string}>(await request("trade/place-order", {}, order), ["trxId"]),

@@ -25,6 +25,8 @@ import { LucideIcon } from "./Icons";
 export interface MarketViewProps {
   session: CfdSession;
   widths: () => { list: number; ticket: number };
+  activityHeight: () => number;
+  onActivityResize: (height: number) => void;
   onResize: (list: number, ticket: number) => void;
   favorites: () => string[];
   onToggleFavorite: (symbol: string) => void;
@@ -294,8 +296,7 @@ export function MarketView(props: MarketViewProps) {
     </View>
   );
 
-  // Center Pane: Flush Quote Strip + Flush Chart + Flush Positions/Orders Strip
-  const centerSection = () => (
+  const chartSection = () => (
     <View class="flex-1 min-w-0 min-h-0">
       {/* Compact Flat Quote Header */}
       <View testID="quote-header" class="px-3 py-1.5 border-b border-border gap-1">
@@ -471,7 +472,11 @@ export function MarketView(props: MarketViewProps) {
         onRetry={props.onRetryCandles}
       />
 
-      <View class="border-t border-border bg-background" classList={{ hidden: props.fullscreen() }}>
+    </View>
+  );
+
+  const activitySection = () => (
+      <View class="flex-1 min-h-0 bg-background">
         <View class="flex-row items-center justify-between flex-wrap px-2 border-b border-border/60">
           <View role="tablist" class="flex-row items-center gap-2">
             {([["positions", "持仓"], ["orders", "当前挂单"], ["closed", "已平仓"]] as const).map(([id, label]) => (
@@ -493,12 +498,13 @@ export function MarketView(props: MarketViewProps) {
               <LucideIcon name="arrow-up-right" size={13} tone="muted" />
             </View>
             <View testID="activity-collapse" role="button" accessibilityLabel={collapsed() ? "展开面板" : "收起面板"}
-              onPress={() => collapsed.update(v => !v)} class="p-1 cursor-pointer">
-              <Text class="text-[11px] text-muted-foreground">{collapsed() ? "展开" : "收起"}</Text>
+              accessibilityState={{ expanded: !collapsed() }} onPress={() => collapsed.update(v => !v)}
+              class="w-6 h-6 items-center justify-center rounded hover:bg-secondary cursor-pointer">
+              <LucideIcon name={collapsed() ? "chevron-up" : "chevron-down"} size={14} tone="muted" />
             </View>
           </View>
         </View>
-        <If when={!collapsed()}><View testID="activity-content" class="h-[132px]">
+        <If when={!collapsed()}><View testID="activity-content" class="flex-1 min-h-0">
           <If when={bottomTab() === "closed"}><ClosedTrades session={props.session} symbol={() => currentOnly() ? props.selectedSymbol() : undefined} /></If>
           <If when={bottomTab() !== "closed"}>
           <If when={bottomTab() === "positions" ? props.positionsError() : props.openError()}>
@@ -613,6 +619,18 @@ export function MarketView(props: MarketViewProps) {
           </If>
         </View></If>
       </View>
+  );
+
+  const centerSection = () => (
+    <View class="min-h-0 min-w-0" style={isWide() ? { flex: 1 } : { height: Math.max(560, windowSize().height - 40) }}>
+      <ResizablePanelGroup axis="vertical" disabled={collapsed()} handleAccessibilityLabel="调整仓位面板高度"
+        handleClass="bg-border group-hover:bg-primary" handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground">
+        <ResizablePanel minSize={360}>{chartSection()}</ResizablePanel>
+        <ResizablePanel fixed size={collapsed() ? 34 : props.activityHeight()} minSize={collapsed() ? 34 : 90}
+          maxSize={collapsed() ? 34 : undefined} onResize={e => { if (!collapsed()) props.onActivityResize(e.size); }}>
+          {activitySection()}
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </View>
   );
 
@@ -941,7 +959,7 @@ export function MarketView(props: MarketViewProps) {
         <ResizablePanel size={props.widths().ticket} minSize={218} maxSize={420} fixed>{ticketSection()}</ResizablePanel>
       </ResizablePanelGroup>
         </If>
-      }>{centerSection()}</If>
+      }>{chartSection()}</If>
       <Dialog testID="chart-picker-dialog" open={picker()} closeOnEscape closeOnBackdropPress onOpenChange={e => picker.set(e.open)}
         class="w-[440px] max-w-[92%] h-[380px] max-h-[85%] rounded-xl border border-border bg-card p-3 gap-2" backdropClass="bg-black/50" style={{ margin: "auto" }}>
         <View class="flex-row items-center justify-between"><Text class="text-sm font-bold text-foreground">选择品种</Text>
