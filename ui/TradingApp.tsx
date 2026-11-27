@@ -141,6 +141,7 @@ export function TradingApp(props: TradingAppProps) {
         funds.set(fundsRes.value);
         fundsError.set(null);
       } else {
+        funds.set(null);
         fundsError.set(fundsRes.reason instanceof Error ? fundsRes.reason.message : "资金读取失败");
       }
       if (posRes.status === "fulfilled") {

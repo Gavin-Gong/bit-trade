@@ -111,7 +111,8 @@ test("a verified trade-only write key uses live tickers when account management 
   await app.press("id:orders-symbol-XAUUSD.s");
   await app.waitFor("text:品种 XAUUSD.s · 支持单笔按 orderId 撤单");
   await app.press("id:nav-tab-account");
-  await app.waitFor("text:读取 CFD 资金需要 UTA 账户管理只读权限 (40014)");
+  await app.waitFor("text:CFD 资金详情暂不可用");
+  expect(app.texts().join(" ")).toContain("Bitget 拒绝访问 /api/v3/cfd/account/fund-detail (40014)");
   expect(app.requests().some(r => r.url.includes("trade/current-positions"))).toBe(true);
   expect(app.requests().some(r => r.url.includes("market/history-candlestick"))).toBe(true);
   await app.waitFor("text:刷新中...", { state: "gone" });
@@ -122,14 +123,30 @@ test("a verified trade-only write key uses live tickers when account management 
   expect(app.requests().filter(r => r.method === "POST").map(r => r.url)).toEqual([cfdUrl + "trade/place-order"]);
 });
 
-test("40014 on funds preserves live mode and identifies the missing balance permission", async () => {
+test("funds denial shows Bitget's required scope and the connected key's reported permissions", async () => {
   const app = await open("./App.tsx", { ...desktop, network: {
-    ...await marketNetwork("read_and_write"), [cfdUrl + "account/fund-detail"]: denied,
+    ...await marketNetwork("read_and_write"),
+    [cfdUrl + "account/fund-detail"]: { body: { code: "40014", msg: "Incorrect permissions, need UTA manage read or UTA manage write permissions" } },
   } });
   await enterCredentials(app);
   await app.waitFor("text:实盘账户 · 已连接");
   await app.press("id:nav-tab-account");
-  await app.waitFor("text:读取 CFD 资金需要 UTA 账户管理只读权限 (40014)");
+  await app.waitFor("text:CFD 资金详情暂不可用");
+  const content = app.texts().join(" ");
+  expect(content).toContain("Bitget 要求 UTA 账户管理读取或读写权限 (40014)");
+  expect(content).toContain("Bitget 返回的 Key 权限：read_and_write · uta_trade");
+  expect(app.shows("id:positions-empty")).toBe(true);
+  expect(app.shows("id:topbar-equity")).toBe(false);
+});
+
+test("funds signature errors identify the signing problem", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: {
+    ...await marketNetwork("read_and_write"), [cfdUrl + "account/fund-detail"]: { body: { code: "40009" } },
+  } });
+  await enterCredentials(app);
+  await app.press("id:nav-tab-account");
+  await app.waitFor("text:API 签名错误 (40009)");
+  expect(app.shows("text:缺少 UTA 账户只读权限")).toBe(false);
 });
 
 test("a read-only trading key gets Bitget prices and executes trades only in the paper account", async () => {

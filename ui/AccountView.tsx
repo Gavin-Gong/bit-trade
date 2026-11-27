@@ -141,7 +141,7 @@ export function AccountView(props: AccountViewProps) {
         {(err) => (
           <View testID="funds-error-card" class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-5 items-center gap-2">
             <Text class="text-sm font-semibold text-rose-500">
-              {isPermissionError(err()) ? "缺少 UTA 账户只读权限" : "资金详情读取失败"}
+              CFD 资金详情暂不可用
             </Text>
             <Text class="text-xs text-muted-foreground">{err()}</Text>
             <View role="button" onPress={props.onRefresh} class="px-3.5 py-1.5 rounded-md bg-card border border-border cursor-pointer">

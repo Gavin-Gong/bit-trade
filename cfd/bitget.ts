@@ -26,6 +26,7 @@ function rows<T>(value: unknown, keys: string[]): T[] {
 const orderKeys = ["orderId", "symbol", "orderType", "side", "qty", "price"];
 export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
   if (![credentials.apiKey, credentials.secret, credentials.passphrase].every(v => typeof v === "string" && v.length > 0)) throw new Error("请填写 API Key、Secret 和口令");
+  let reportedAccess: string | undefined;
   const next = new Map<string, number>();
   const reads = new Map<string, Promise<unknown>>();
   async function request(endpoint: string, query: Record<string, string | number | undefined> = {}, data?: object) {
@@ -55,7 +56,14 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
         const code = envelope.code === "00000" ? String(response.status) : envelope.code;
         let detail = messages[code] ?? `Bitget 返回错误 ${code}`;
         if (code === "40014") {
-          detail = endpoint === "account/fund-detail" ? "读取 CFD 资金需要 UTA 账户管理只读权限" : `Bitget 拒绝访问 ${route}`;
+          detail = `Bitget 拒绝访问 ${route}`;
+          if (endpoint === "account/fund-detail") {
+            if (typeof envelope.msg === "string" && /need UTA manage read or UTA manage write permissions/i.test(envelope.msg)) {
+              detail = "Bitget 要求 UTA 账户管理读取或读写权限";
+            }
+            const context = reportedAccess ? `\nBitget 返回的 Key 权限：${reportedAccess}` : "";
+            throw new BitgetError(code, `${detail} (${code})${context}`);
+          }
         }
         const unknownOutcome = data !== undefined && !(code in messages || code === "40017" || response.status === 401 || response.status === 403);
         throw new BitgetError(code, `${detail} (${code})`, unknownOutcome);
@@ -79,6 +87,7 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
           typeof info.permType !== "string" || !["readonly", "read-only", "read_and_write", "read-and-write"].includes(info.permType)) {
         throw new Error("无法识别 Bitget 返回的 API 权限，请重新验证");
       }
+      reportedAccess = [info.permType, ...permissions].join(" · ");
       const market = permissions.includes("uta_trade");
       return { market, trade: market && (info.permType === "read-and-write" || info.permType === "read_and_write") };
     },
