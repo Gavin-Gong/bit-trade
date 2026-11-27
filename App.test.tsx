@@ -5,7 +5,7 @@ import { demoApi } from "./cfd/demo";
 
 const desktop = { width: 1280, height: 800, platform: "macos" as const };
 
-test("requires verified credentials on every launch and keeps rejected keys at the gate", async () => {
+test("requires setup on first launch and keeps rejected keys at the gate", async () => {
   const app = await open("./App.tsx", { ...desktop, network: {
     [infoUrl]: { body: { code: "40009" } },
   } });
@@ -47,11 +47,11 @@ async function marketNetwork(permType: string) {
 const denied = { body: { code: "40014" } };
 const classicInfoUrl = "https://api.bitget.com/api/v2/spot/account/info";
 
-test("loads keys on demand in development, automatically in release and only rewrites changed credentials", async () => {
+function fixtureKeychain(development = true) {
   const reads: string[] = [];
   let writes = 0;
   const modules = {
-    nsh: { appInfo: { development: true } },
+    nsh: { appInfo: { development } },
     process: {
       platform: "macos",
       spawn: () => { writes++; return null; },
@@ -63,37 +63,84 @@ test("loads keys on demand in development, automatically in release and only rew
       },
     },
   };
+  return { modules, reads, writes: () => writes };
+}
+
+test("restores remembered paper and live accounts after verification and honors opting out", async () => {
+  const { modules, reads, writes } = fixtureKeychain();
   const network = await marketNetwork("read_and_write");
-  async function loadSaved(app: Awaited<ReturnType<typeof open>>, previousReads: number) {
-    await app.waitFor("text:验证并连接");
-    expect(reads).toHaveLength(previousReads);
-    await app.press("id:keychain-load-btn");
-    await app.waitFor("text:已载入保存的凭证");
-  }
   const app = await open("./App.tsx", { ...desktop, network, modules });
-  await loadSaved(app, 0);
+  await app.waitFor("text:验证并连接");
+  expect(reads).toHaveLength(0);
+  await app.press("id:keychain-load-btn");
+  await app.waitFor("text:已载入保存的凭证");
   await app.press("id:paper-trading");
   await app.waitFor("text:验证并连接");
   await app.press("id:connect-account-btn");
   await app.waitFor("text:模拟账户 · Bitget 行情");
-  expect(writes).toBe(0);
+  expect(writes()).toBe(0);
   expect(reads).toEqual(["single-account"]);
-  expect(app.storage().tradingMode).toBe("demo");
   expect(JSON.stringify(app.storage())).not.toContain("fixture-secret");
   const next = await open("./App.tsx", { ...desktop, storage: app.storage(), network, modules });
-  await loadSaved(next, 1);
-  expect(reads).toEqual(["single-account", "single-account"]);
-  expect(next.requests().length).toBe(0);
-  await next.clear("id:input-api-secret");
-  await next.type("id:input-api-secret", "replacement-secret");
-  await next.press("id:connect-account-btn");
   await next.waitFor("text:模拟账户 · Bitget 行情");
-  expect(writes).toBe(1);
-  const legacy = await open("./App.tsx", { ...desktop, storage: { lastCredentialProfile: "demo" },
-    modules: { ...modules, nsh: { appInfo: { development: false } } },
+  expect(next.shows("id:account-dialog")).toBe(false);
+  expect(reads).toEqual(["single-account", "single-account"]);
+  expect(next.requests().filter(r => r.url === infoUrl)).toHaveLength(1);
+  expect(next.requests().every(r => r.method === "GET")).toBe(true);
+  await next.press("id:topbar-connect-btn");
+  await next.press("id:paper-trading");
+  await next.press("id:connect-account-btn");
+  await next.waitFor("text:实盘账户 · 已连接");
+  const release = { ...modules, nsh: { appInfo: { development: false } } };
+  const live = await open("./App.tsx", { ...desktop, storage: next.storage(), network, modules: release });
+  await live.waitFor("text:实盘账户 · 已连接");
+  expect(live.shows("id:account-dialog")).toBe(false);
+  expect(writes()).toBe(0);
+  await live.press("id:topbar-connect-btn");
+  await live.press("id:remember-credentials");
+  await live.press("id:connect-account-btn");
+  await live.waitFor("id:account-dialog", { state: "gone" });
+  const manual = await open("./App.tsx", { ...desktop, storage: live.storage(), network, modules: release });
+  await manual.waitFor("text:验证并连接");
+  expect(manual.requests()).toHaveLength(0);
+  expect(reads).toHaveLength(3);
+});
+
+test("requires setup when saved credentials fail verification or disappear", async () => {
+  const { modules } = fixtureKeychain();
+  const network = await marketNetwork("read_and_write");
+  const saved = await open("./App.tsx", { ...desktop, modules, network });
+  await saved.waitFor("text:验证并连接");
+  await saved.press("id:keychain-load-btn");
+  await saved.waitFor("text:已载入保存的凭证");
+  await saved.press("id:connect-account-btn");
+  await saved.waitFor("text:实盘账户 · 已连接");
+  const denied = await open("./App.tsx", { ...desktop, storage: saved.storage(), modules,
+    network: { [infoUrl]: { body: { code: "40009" } } },
   });
+  await denied.waitFor("text:API 签名错误 (40009)");
+  expect(denied.shows("id:account-dialog")).toBe(true);
+  expect(denied.shows("id:app-root")).toBe(false);
+
+  const changed = await open("./App.tsx", { ...desktop, storage: saved.storage(), network,
+    modules: { ...modules, process: { ...modules.process, run: () => ({ code: 44 }) } },
+  });
+  await changed.waitFor("text:已保存的账户凭证已变更或移除，请重新连接");
+  expect(changed.requests()).toHaveLength(0);
+});
+
+test("prefills legacy release credentials and disables reconnect if saving a changed secret fails", async () => {
+  const { modules, reads, writes } = fixtureKeychain(false);
+  const network = await marketNetwork("read_and_write");
+  const legacy = await open("./App.tsx", { ...desktop, storage: { lastCredentialProfile: "demo" }, network, modules });
   await legacy.waitFor("text:已载入保存的凭证");
   expect(reads[reads.length - 1]).toBe("paper-account");
+  await legacy.clear("id:input-api-secret");
+  await legacy.type("id:input-api-secret", "replacement-secret");
+  await legacy.press("id:connect-account-btn");
+  await legacy.waitFor("text:模拟账户 · Bitget 行情");
+  expect(writes()).toBe(1);
+  expect(legacy.storage().lastConnection).toBe("demo:manual");
 });
 
 test("40014 on UTA account info still admits a verified classic key to paper trading", async () => {

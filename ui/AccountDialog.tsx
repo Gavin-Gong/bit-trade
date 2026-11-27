@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { appInfo, batch, signal, Storage, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { connectAccount, forgetCredentials, loadCredentials, paperAccount, saveCredentials } from "../cfd";
@@ -6,8 +7,13 @@ import { AppLogo, LucideIcon } from "./Icons";
 
 export interface AccountDialogProps {
   open: () => boolean;
+  onSetupRequired: () => void;
   onClose?: () => void;
   onConnect: (account: ConnectedAccount, warning?: string) => void;
+}
+
+function accountFingerprint(creds: Credentials) {
+  return createHash("sha256").update(creds.apiKey).digest("hex");
 }
 
 export function AccountDialog(props: AccountDialogProps) {
@@ -20,22 +26,22 @@ export function AccountDialog(props: AccountDialogProps) {
   const busy = signal(false);
   const status = signal<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
 
-  async function handleLoadKeychain(automatic = false) {
+  async function readSavedCredentials() {
+    const stored = await loadCredentials();
+    savedCredentials = stored;
+    if (stored) batch(() => {
+      apiKey.set(stored.apiKey);
+      secret.set(stored.secret);
+      passphrase.set(stored.passphrase);
+    });
+    return stored;
+  }
+
+  async function handleLoadKeychain() {
     busy.set(true);
-    status.set(null);
     try {
-      const stored = await loadCredentials();
-      savedCredentials = stored;
-      if (!stored) {
-        if (!automatic) status.set({ tone: "info", text: "此账户尚未保存凭证" });
-      } else {
-        batch(() => {
-          apiKey.set(stored.apiKey);
-          secret.set(stored.secret);
-          passphrase.set(stored.passphrase);
-          status.set({ tone: "ok", text: "已载入保存的凭证" });
-        });
-      }
+      const stored = await readSavedCredentials();
+      status.set(stored ? { tone: "ok", text: "已载入保存的凭证" } : { tone: "info", text: "此账户尚未保存凭证" });
     } catch (e) {
       status.set({ tone: "error", text: e instanceof Error ? e.message : "读取钥匙串失败" });
     } finally {
@@ -43,19 +49,44 @@ export function AccountDialog(props: AccountDialogProps) {
     }
   }
 
-  busy.set(true);
-  void (async () => {
-    const last = await Storage.getItem("tradingMode").catch(() => null)
-      ?? await Storage.getItem("lastCredentialProfile").catch(() => null);
-    paperTrading.set(last === "demo" || last === "demo-from-live");
-    if (appInfo().development) busy.set(false);
-    else await handleLoadKeychain(true);
-  })();
+  async function verifySelection(creds: Credentials) {
+    const verified = await connectAccount(creds);
+    return paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
+  }
+
+  async function restoreConnection() {
+    busy.set(true);
+    try {
+      const choice = await Storage.getItem("lastConnection");
+      const [mode, fingerprint] = choice?.split(":") ?? [];
+      const last = mode ?? await Storage.getItem("tradingMode") ?? await Storage.getItem("lastCredentialProfile");
+      paperTrading.set(last === "demo" || last === "demo-from-live");
+      if ((mode === "live" || mode === "demo") && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint)) {
+        const stored = await readSavedCredentials();
+        if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error("已保存的账户凭证已变更或移除，请重新连接");
+        const account = await verifySelection(stored);
+        if (account.mode !== mode) throw new Error("此账户当前仅支持模拟交易，请确认后连接");
+        props.onConnect(account);
+        return;
+      }
+      if (choice) saveToKeychain.set(false);
+      else if (!appInfo().development && await readSavedCredentials()) {
+        status.set({ tone: "ok", text: "已载入保存的凭证" });
+      }
+    } catch (e) {
+      status.set({ tone: "error", text: e instanceof Error ? e.message : "恢复账户连接失败" });
+    } finally {
+      busy.set(false);
+    }
+    props.onSetupRequired();
+  }
+  void restoreConnection();
 
   async function handleForgetKeychain() {
     busy.set(true);
     status.set(null);
     try {
+      await Storage.setItem("lastConnection", `${paperTrading() ? "demo" : "live"}:manual`);
       await forgetCredentials();
       savedCredentials = null;
       apiKey.set("");
@@ -82,8 +113,7 @@ export function AccountDialog(props: AccountDialogProps) {
     busy.set(true);
     status.set(null);
     try {
-      const verified = await connectAccount(creds);
-      const account = paperTrading() && verified.mode === "live" ? paperAccount(verified) : verified;
+      const account = await verifySelection(creds);
       let warning: string | undefined;
       const alreadySaved = savedCredentials?.apiKey === creds.apiKey &&
         savedCredentials.secret === creds.secret && savedCredentials.passphrase === creds.passphrase;
@@ -94,7 +124,8 @@ export function AccountDialog(props: AccountDialogProps) {
         } catch { warning = "凭证未能保存到 macOS 钥匙串"; }
       }
       paperTrading.set(account.mode === "demo");
-      await Storage.setItem("tradingMode", account.mode).catch(() => {});
+      const resume = saveToKeychain() && !warning ? accountFingerprint(creds) : "manual";
+      await Storage.setItem("lastConnection", `${account.mode}:${resume}`);
       props.onConnect(account, warning);
     } catch (e) {
       status.set({ tone: "error", text: e instanceof Error ? e.message : "连接 Bitget 失败" });
@@ -189,8 +220,8 @@ export function AccountDialog(props: AccountDialogProps) {
           <View
             testID="remember-credentials"
             role="checkbox"
-            accessibilityState={{ checked: saveToKeychain() }}
-            onPress={() => saveToKeychain.update((v) => !v)}
+            accessibilityState={{ checked: saveToKeychain(), disabled: busy() }}
+            onPress={() => { if (!busy()) saveToKeychain.update((v) => !v); }}
             class="flex-row items-center gap-1.5 cursor-pointer"
           >
             <View
@@ -204,7 +235,7 @@ export function AccountDialog(props: AccountDialogProps) {
                 <LucideIcon name="check" size={10} tone="primary-foreground" strokeWidth={3} />
               </If>
             </View>
-            <Text class="text-[11px] text-muted-foreground">在钥匙串记住此账户</Text>
+            <Text class="text-[11px] text-muted-foreground">记住账户并自动连接</Text>
           </View>
 
           <View class="flex-row items-center gap-1">
