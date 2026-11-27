@@ -1,7 +1,7 @@
 import { effect, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Input } from "nsh/base";
 import { isStale, validateOrder } from "../cfd/model";
-import type { Candle, Funds, Instrument, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
+import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
 import type { PendingTrade } from "../cfd/session";
 import { CandleChart } from "./CandleChart";
 import {
@@ -17,7 +17,7 @@ import {
 } from "./format";
 
 export interface MarketViewProps {
-  instruments: () => Instrument[];
+  instruments: () => MarketListing[];
   selectedSymbol: () => string;
   tickers: () => Record<string, Ticker>;
   candles: () => Candle[];
@@ -55,9 +55,10 @@ export function MarketView(props: MarketViewProps) {
   const bottomTab = signal<"positions" | "orders">("positions");
 
   const isWide = () => windowSize().width >= 960;
-  const activeInstrument = () => props.instruments().find((i) => i.symbol === props.selectedSymbol());
+  const activeListing = () => props.instruments().find((i) => i.symbol === props.selectedSymbol());
+  const activeInstrument = () => activeListing()?.rule;
   const activeTicker = () => props.tickers()[props.selectedSymbol()];
-  const activeDigits = () => Number(activeInstrument()?.digits ?? "2");
+  const activeDigits = () => Number(activeListing()?.digits ?? "2");
   const quoteStale = () => {
     const t = activeTicker();
     return t !== undefined && isStale(t);
@@ -95,7 +96,7 @@ export function MarketView(props: MarketViewProps) {
   const orderValidation = () => {
     const inst = activeInstrument();
     const quote = activeTicker();
-    if (!inst) return "请选择有效品种";
+    if (!inst) return activeListing() ? "下单需要 UTA 账户管理读取权限以校验品种规格" : "请选择有效品种";
     if (!quote) return "暂无该品种报价，请刷新行情";
     if (props.pendingTrade()) return "存在待核对交易，请先完成核对";
     const draft = buildDraftOrder();
@@ -144,7 +145,7 @@ export function MarketView(props: MarketViewProps) {
               const quote = () => props.tickers()[inst().symbol];
               const d = () => Number(inst().digits || "2");
               const changeNum = () => Number(quote()?.bidOpenPriceChange ?? "0");
-              const status = () => enableLabel(inst().enable);
+              const status = () => enableLabel(inst().rule?.enable);
               return (
                 <View
                   testID={`symbol-item-${inst().symbol}`}
@@ -161,7 +162,7 @@ export function MarketView(props: MarketViewProps) {
                   <View class="flex-row items-center justify-between gap-2">
                     <Text class="text-sm font-semibold text-foreground">{inst().symbol}</Text>
                     <If
-                      when={status().tone !== "ok"}
+                      when={!!inst().rule && status().tone !== "ok"}
                       else={
                         <Text
                           class="text-[11px] font-medium"
@@ -194,7 +195,7 @@ export function MarketView(props: MarketViewProps) {
                       </View>
                     </If>
                   </View>
-                  <Text class="text-[11px] text-muted-foreground mt-0.5">{symbolSubtitle(inst())}</Text>
+                  <If when={inst().rule}>{rule => <Text class="text-[11px] text-muted-foreground mt-0.5">{symbolSubtitle(rule())}</Text>}</If>
                   <View class="flex-row items-center justify-between mt-2 pt-1.5 border-t border-border/50">
                     <View>
                       <Text class="text-[10px] text-muted-foreground">卖一 Bid</Text>
@@ -328,7 +329,7 @@ export function MarketView(props: MarketViewProps) {
       {/* Candlestick Chart */}
       <CandleChart
         symbol={props.selectedSymbol}
-        instrument={activeInstrument}
+        instrument={activeListing}
         ticker={activeTicker}
         candles={props.candles}
         interval={props.interval}

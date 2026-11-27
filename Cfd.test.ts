@@ -43,6 +43,12 @@ test("requires both write access and UTA trading scope and signs the account inf
   await expect(malformed.access()).rejects.toThrow("无法识别");
 });
 
+test("reads CFD history when Bitget returns an order ID without a request ID", async () => {
+  const entry = { orderId: "fixture-order", symbol, side: "buy", orderType: "market", price: "100", qty: "1", cumExecQty: "1", status: "filled" };
+  const api = liveApi(credentials, async () => new Response(JSON.stringify({ code: "00000", data: { list: [entry] } })));
+  expect(await api.history(symbol)).toEqual([entry]);
+});
+
 test("preserves suffixes, sends documented keys, sorts candles and coalesces fund reads", async () => {
   const paths: string[] = [], bodies: unknown[] = [];
   const api = liveApi(credentials, async (url, init) => {

@@ -4,7 +4,7 @@ import type { PendingTrade } from "../cfd/session";
 import { isPermissionError, orderStatusLabel } from "./format";
 
 export interface OrdersViewProps {
-  instruments: () => Instrument[];
+  instruments: () => Pick<Instrument, "symbol">[];
   selectedSymbol: () => string;
   openOrders: () => Order[];
   historyOrders: () => HistoricalOrder[];

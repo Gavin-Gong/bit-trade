@@ -84,14 +84,27 @@ test("40014 without a successful signed read keeps the account dialog open", asy
   }
 });
 
-test("40014 on instruments opens paper trading for a verified UTA write key", async () => {
+test("a verified trade-only write key uses live tickers when account management reads return 40014", async () => {
   const app = await open("./App.tsx", { ...desktop, network: {
     ...await marketNetwork("read_and_write"), [cfdUrl + "account/instruments"]: denied,
+    [cfdUrl + "account/fund-detail"]: denied,
   } });
   await enterCredentials(app);
+  await app.waitFor("text:实盘账户 · 已连接");
+  await app.waitFor("id:symbol-item-XAUUSD.pro");
+  await app.waitFor("text:3000.00");
+  expect(app.enabled("id:submit-order-btn")).toBe(false);
+  await app.press("id:nav-tab-orders");
+  await app.waitFor("id:orders-symbol-XAUUSD.pro");
+  await app.press("id:nav-tab-account");
+  await app.waitFor("text:读取 CFD 资金需要 UTA 账户管理只读权限 (40014)");
+  expect(app.requests().some(r => r.url.includes("trade/current-positions"))).toBe(true);
+  expect(app.requests().some(r => r.url.includes("market/history-candlestick"))).toBe(true);
+  await app.press("id:topbar-connect-btn");
+  await app.press("id:use-demo-btn");
   await app.waitFor("text:模拟账户 · 模拟行情");
   await app.waitFor("id:symbol-item-XAUUSD.s");
-  expect(app.requests().map(r => r.url)).toEqual([infoUrl, cfdUrl + "account/instruments"]);
+  expect(app.requests().every(r => r.method === "GET")).toBe(true);
 });
 
 test("40014 on funds preserves live mode and identifies the missing balance permission", async () => {

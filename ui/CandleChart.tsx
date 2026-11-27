@@ -4,7 +4,7 @@ import { formatFixed, formatShortDateTime } from "./format";
 
 export interface CandleChartProps {
   symbol: () => string;
-  instrument: () => Instrument | undefined;
+  instrument: () => Pick<Instrument, "digits"> | undefined;
   ticker: () => Ticker | undefined;
   candles: () => Candle[];
   interval: () => Interval;

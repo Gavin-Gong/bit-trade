@@ -104,7 +104,7 @@ export class CfdSession {
       return result;
     }
     if (!p.trxId && !p.orderId) return result;
-    const matches = (row: { symbol: string; trxId: string; orderId: string }) => row.symbol === p.symbol && (p.trxId ? row.trxId === p.trxId : row.orderId === p.orderId);
+    const matches = (row: { symbol: string; trxId?: string; orderId: string }) => row.symbol === p.symbol && (p.trxId ? row.trxId === p.trxId : row.orderId === p.orderId);
     const open = (await this.orders(p.symbol)).find(matches);
     // History distinguishes partial fills even when a remainder is still open.
     const endTime = Date.now(), startTime = endTime - 30 * 86_400_000;

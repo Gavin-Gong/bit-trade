@@ -23,7 +23,7 @@ function rows<T>(value: unknown, keys: string[]): T[] {
   if (!Array.isArray(value)) throw new Error("Bitget 列表格式无效");
   return value.map(item => row<T>(item, keys));
 }
-const orderKeys = ["orderId", "trxId", "symbol", "orderType", "side", "qty", "price"];
+const orderKeys = ["orderId", "symbol", "orderType", "side", "qty", "price"];
 export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
   if (![credentials.apiKey, credentials.secret, credentials.passphrase].every(v => typeof v === "string" && v.length > 0)) throw new Error("请填写 API Key、Secret 和口令");
   const next = new Map<string, number>();
@@ -91,7 +91,7 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     },
     funds: async () => row<Funds>(await request("account/fund-detail"), ["currency", "balance", "equity", "marginFree", "marginUsed", "pnl"]),
     positions: async () => rows<Position>(await request("trade/current-positions"), ["positionId", "symbol", "side", "qty", "openPrice", "unrealizedPnl", "totalProfit"]),
-    orders: async symbol => rows<Order>(await request("trade/unfilled-order", { symbol }), orderKeys),
+    orders: async symbol => rows<Order>(await request("trade/unfilled-order", { symbol }), [...orderKeys, "trxId"]),
     history: async (symbol, query = {}) => rows<HistoricalOrder>(record(await request("trade/history-order", { symbol, ...checkHistory(query, Date.now()) })).list, [...orderKeys, "status", "cumExecQty"]),
     place: async order => row<{trxId: string}>(await request("trade/place-order", {}, order), ["trxId"]),
     async cancel(orderId) { await request("trade/cancel-order", {}, { orderId }); return null; },

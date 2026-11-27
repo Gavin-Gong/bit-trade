@@ -36,6 +36,7 @@ export interface ConnectedAccount {
   session: CfdSession;
   market: "bitget" | "local";
   initialInstruments?: Instrument[];
+  quoteWatchlist?: boolean;
   warning?: string;
   paperSession: () => CfdSession;
 }
@@ -59,15 +60,18 @@ export async function connectAccount(credentials: Credentials): Promise<Connecte
       if (!(error instanceof BitgetError && error.code === "40014")) throw error;
       // A denial alone does not authenticate a key. A successful signed account read does.
       if (!access) await api.verifyClassicAccount();
-      warning = "Bitget 拒绝读取 CFD 品种 (40014)，已使用模拟行情。请检查 CFD 账户开通状态及 UTA 交易权限。";
+      warning = access?.trade
+        ? "已连接实盘。读取品种规格需要 UTA 账户管理读取权限；启用后重新连接即可下单和平仓。"
+        : "读取 CFD 品种规格需要 UTA 账户管理读取权限，当前使用本地模拟交易。";
     }
   }
-  const market = initialInstruments !== undefined ? "bitget" : "local";
-  const live = access?.trade === true && market === "bitget";
-  const paperSession = () => createDemoSession(market === "bitget" ? api : undefined);
+  const live = access?.trade === true;
+  const quoteWatchlist = live && initialInstruments === undefined;
+  const market = live || initialInstruments !== undefined ? "bitget" : "local";
+  const paperSession = () => createDemoSession(initialInstruments !== undefined ? api : undefined);
   return {
     mode: live ? "live" : "demo",
     session: live ? createLiveSession(credentials, api) : paperSession(),
-    market, initialInstruments, warning, paperSession,
+    market, initialInstruments, quoteWatchlist, warning, paperSession,
   };
 }

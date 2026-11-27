@@ -6,6 +6,11 @@ export interface Instrument {
   symbol: string; symbolCategory: string; digits: string; enable: string; minVolume: string;
   maxVolume: string; stepVolume: string; tickSize: string; stopLevel: string; contractSize: string;
 }
+export interface MarketListing {
+  symbol: string;
+  digits: string;
+  rule?: Instrument;
+}
 export interface Ticker {
   symbol: string; quoteTime: string; ask1: string; bid1: string;
   askOpenPriceChange: string; bidOpenPriceChange: string; highPrice: string; lowPrice: string;
@@ -18,7 +23,7 @@ export interface PlaceOrder {
   price?: string; takeProfit?: string; stopLoss?: string;
 }
 export interface Order extends PlaceOrder { orderId: string; trxId: string; price: string }
-export interface HistoricalOrder extends Order { status: "partially_filled" | "filled" | "cancelled"; cumExecQty: string }
+export interface HistoricalOrder extends Omit<Order, "trxId"> { trxId?: string; status: "partially_filled" | "filled" | "cancelled"; cumExecQty: string }
 export interface Position {
   positionId: string; symbol: string; side: Side; qty: string; openPrice: string;
   unrealizedPnl: string; totalProfit: string;

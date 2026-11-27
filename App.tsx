@@ -18,14 +18,15 @@ function App() {
 
   function switchToPaper() {
     const current = account();
-    if (current) enter({ ...current, mode: "demo", initialInstruments: undefined, session: current.paperSession() });
+    if (current) enter({ ...current, mode: "demo", market: current.quoteWatchlist ? "local" : current.market,
+      quoteWatchlist: false, initialInstruments: undefined, warning: undefined, session: current.paperSession() });
   }
 
   return (
     <View class="flex-1 bg-background">
       <Each of={account() ? [account()!] : []}>
         {(current) => <TradingApp initialSession={current().session} initialMode={current().mode}
-          market={current().market} initialInstruments={current().initialInstruments} warning={warning()} onSettings={() => settings.set(true)} />}
+          market={current().market} quoteWatchlist={current().quoteWatchlist} initialInstruments={current().initialInstruments} warning={warning()} onSettings={() => settings.set(true)} />}
       </Each>
       <If when={settings()}>
         <AccountDialog open={settings} onConnect={enter}

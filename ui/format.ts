@@ -39,10 +39,11 @@ export function formatPercent(change: string | undefined): string {
 }
 
 export function formatSpread(ticker: Ticker | undefined, instrument: Instrument | undefined): string {
-  if (!ticker || !instrument) return "--";
+  if (!ticker) return "--";
   try {
     const diff = units(ticker.ask1) - units(ticker.bid1);
     if (diff < 0n) return "--";
+    if (!instrument) return decimal(diff);
     const tick = units(instrument.tickSize);
     if (tick > 0n) {
       const points = Number(diff / tick);
@@ -83,7 +84,7 @@ export function symbolSubtitle(instrument: Instrument): string {
   return `${instrument.symbolCategory} CFD`;
 }
 
-export function enableLabel(enable: string): { text: string; tone: "ok" | "warn" | "danger" } {
+export function enableLabel(enable?: string): { text: string; tone: "ok" | "warn" | "danger" } {
   if (enable === "2") return { text: "可交易", tone: "ok" };
   if (enable === "1") return { text: "仅限平仓", tone: "warn" };
   return { text: "暂停交易", tone: "danger" };

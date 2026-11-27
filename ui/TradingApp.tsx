@@ -7,6 +7,7 @@ import type {
   HistoricalOrder,
   Instrument,
   Interval,
+  MarketListing,
   Order,
   PlaceOrder,
   Position,
@@ -31,6 +32,7 @@ export interface TradingAppProps {
   initialMode: "demo" | "live";
   market?: ConnectedAccount["market"];
   initialInstruments?: Instrument[];
+  quoteWatchlist?: boolean;
   onSettings?: () => void;
   warning?: string;
   pollIntervalMs?: number;
@@ -47,7 +49,7 @@ export function TradingApp(props: TradingAppProps) {
   const activeTab = signal<AppTab>("market");
 
   // Core data signals
-  const instruments = signal<Instrument[]>([]);
+  const instruments = signal<MarketListing[]>([]);
   const selectedSymbol = signal<string>("");
   const tickers = signal<Record<string, Ticker>>({});
   const candles = signal<Candle[]>([]);
@@ -90,7 +92,6 @@ export function TradingApp(props: TradingAppProps) {
   let accountSeq = 0;
 
   const isOffline = () => !network().online;
-  const currentInstrument = () => instruments().find((i) => i.symbol === selectedSymbol());
   const currentTicker = () => tickers()[selectedSymbol()];
   const historyPage = () => historyCursors().length;
 
@@ -198,15 +199,24 @@ export function TradingApp(props: TradingAppProps) {
     });
   }
 
+  function quoteListing(ticker: Ticker): MarketListing {
+    const precision = (price: string) => price.split(".")[1]?.length ?? 0;
+    const digits = Math.max(precision(ticker.ask1), precision(ticker.bid1));
+    return { symbol: ticker.symbol, digits: String(digits) };
+  }
+
   async function bootstrapSession(initialInstruments?: Instrument[]) {
     const epoch = ++sessionEpoch;
-    const instList = initialInstruments ?? await session().instruments();
+    const quotes = props.quoteWatchlist ? await session().tickers() : undefined;
+    const instList: MarketListing[] = quotes
+      ? quotes.map(quoteListing)
+      : (initialInstruments ?? await session().instruments()).map(rule => ({ symbol: rule.symbol, digits: rule.digits, rule }));
     if (epoch !== sessionEpoch) return;
     const firstSym = instList[0]?.symbol ?? "";
     batch(() => {
       instruments.set(instList);
       selectedSymbol.set(firstSym);
-      tickers.set({});
+      tickers.set(Object.fromEntries((quotes ?? []).map(ticker => [ticker.symbol, ticker])));
       candles.set([]);
       openOrders.set([]);
       historyOrders.set([]);
@@ -222,7 +232,7 @@ export function TradingApp(props: TradingAppProps) {
     });
     await Promise.all([
       refreshPending(epoch),
-      refreshQuotes(epoch),
+      ...(quotes ? [] : [refreshQuotes(epoch)]),
       refreshAccount(epoch),
       firstSym ? refreshCandles(firstSym, interval(), candleSide(), epoch) : Promise.resolve(),
       firstSym ? refreshOrders(firstSym, epoch) : Promise.resolve(),
@@ -797,7 +807,7 @@ export function TradingApp(props: TradingAppProps) {
       >
         {(err) => (
           <View testID="boot-error-view" class="flex-1 items-center justify-center p-8 gap-3">
-            <Text class="text-base font-semibold text-rose-500">无法加载 CFD 账户品种</Text>
+            <Text class="text-base font-semibold text-rose-500">{props.quoteWatchlist ? "无法加载 CFD 报价列表" : "无法加载 CFD 账户品种"}</Text>
             <Text class="text-xs text-muted-foreground">{err()}</Text>
             <View class="flex-row gap-2.5 pt-2">
               <View
@@ -837,7 +847,7 @@ export function TradingApp(props: TradingAppProps) {
 
       <ClosePositionDialog
         position={confirmClose}
-        instrument={() => instruments().find((i) => i.symbol === confirmClose()?.symbol)}
+        instrument={() => instruments().find((i) => i.symbol === confirmClose()?.symbol)?.rule}
         busy={tradeBusy}
         onCancel={() => confirmClose.set(null)}
         onConfirm={(p, q) => { void executeClosePosition(p, q); }}
