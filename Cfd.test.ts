@@ -1,10 +1,13 @@
 import { expect, open, test } from "nsh/test";
+import { setLocale } from "nsh/i18n";
 import { liveApi, signature } from "./cfd/bitget";
 import { holding, pendingOrder, venueFixture } from "./tests/fixtures/venue";
 import { BitgetError, checkHistory, validateOrder } from "./cfd/model";
 import type { PlaceOrder } from "./cfd/model";
 import { CfdSession } from "./cfd/session";
 import { createHash } from "crypto";
+
+setLocale("zh-CN");
 
 const symbol = "XAUUSD";
 const buy: PlaceOrder = { symbol, side: "buy", orderType: "market", qty: "0.30" };

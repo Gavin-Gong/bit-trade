@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { batch, signal } from "nsh";
 import type { Candle, Interval } from "../cfd/model";
 
@@ -36,7 +37,7 @@ export function candleHistory(read: (symbol: string, interval: Interval, end?: n
       rows.set([...merged.values()].sort((a, b) => Number(a[0]) - Number(b[0])));
       if (older && !incoming.length) exhausted.set(true);
     } catch (e) {
-      if (version === generation) problem.set(e instanceof Error ? e.message : "行情读取失败");
+      if (version === generation) problem.set(e instanceof Error ? e.message : translate("chart.readFailed"));
     } finally {
       if (version === generation) busy.set(false);
     }

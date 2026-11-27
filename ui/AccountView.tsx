@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { Scroll, Text, View } from "nsh";
 import type { Funds, Position } from "../cfd/model";
 import { formatMoney, formatSignedMoney, isPermissionError } from "./format";
@@ -31,14 +32,14 @@ export function AccountView(props: AccountViewProps) {
       {/* Compact Flat Header Strip */}
       <View class="flex-row items-center justify-between flex-wrap gap-2 px-4 py-2 border-b border-border bg-card/40">
         <View class="flex-row items-center gap-2">
-          <Text class="text-xs font-semibold text-foreground">账户资金与持仓</Text>
-          <Text class="text-[11px] text-muted-foreground">单账户 CFD 资产概览</Text>
+          <Text class="text-xs font-semibold text-foreground">{translate("account.title")}</Text>
+          <Text class="text-[11px] text-muted-foreground">{translate("account.overview")}</Text>
         </View>
         <View class="flex-row items-center gap-1">
           <View
             role="button"
-            tooltip="账户连接设置 (⌘K)"
-            accessibilityLabel="账户连接设置"
+            tooltip={translate("connection.settingsShortcut")}
+            accessibilityLabel={translate("connection.settings")}
             onPress={props.onOpenConnect}
             class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
@@ -47,8 +48,8 @@ export function AccountView(props: AccountViewProps) {
           <View
             testID="account-refresh-btn"
             role="button"
-            tooltip="刷新资产与持仓"
-            accessibilityLabel="刷新资产与持仓"
+            tooltip={translate("account.refresh")}
+            accessibilityLabel={translate("account.refresh")}
             onPress={props.onRefresh}
             class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
             classList={{ "opacity-50": props.loading() }}
@@ -66,7 +67,7 @@ export function AccountView(props: AccountViewProps) {
             <View class="flex-row flex-wrap items-start gap-y-3">
               <View class="min-w-[170px] flex-1 pr-4 gap-0.5">
                 <View class="flex-row items-center gap-1.5">
-                  <Text class="text-[11px] text-muted-foreground">账户权益</Text>
+                  <Text class="text-[11px] text-muted-foreground">{translate("account.equity")}</Text>
                   <Text testID="funds-currency" class="text-[10px] font-semibold text-muted-foreground">
                     {props.funds()?.currency ?? "USD"}
                   </Text>
@@ -77,7 +78,7 @@ export function AccountView(props: AccountViewProps) {
               </View>
 
               <View class="min-w-[150px] flex-1 px-4 border-l border-border/60 gap-0.5">
-                <Text class="text-[11px] text-muted-foreground">浮动盈亏</Text>
+                <Text class="text-[11px] text-muted-foreground">{translate("account.unrealized")}</Text>
                 <Text
                   testID="funds-pnl"
                   class="text-lg font-bold"
@@ -92,21 +93,21 @@ export function AccountView(props: AccountViewProps) {
               </View>
 
               <View class="min-w-[140px] flex-1 px-4 border-l border-border/60 gap-0.5">
-                <Text class="text-[11px] text-muted-foreground">账户余额</Text>
+                <Text class="text-[11px] text-muted-foreground">{translate("account.balance")}</Text>
                 <Text testID="funds-balance" class="text-sm font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {props.funds() ? `${formatMoney(props.funds()!.balance)} ${props.funds()!.currency}` : "--"}
                 </Text>
               </View>
 
               <View class="min-w-[140px] flex-1 px-4 border-l border-border/60 gap-0.5">
-                <Text class="text-[11px] text-muted-foreground">可用保证金</Text>
+                <Text class="text-[11px] text-muted-foreground">{translate("account.available")}</Text>
                 <Text testID="funds-margin-free" class="text-sm font-semibold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
                   {props.funds() ? `${formatMoney(props.funds()!.marginFree)} ${props.funds()!.currency}` : "--"}
                 </Text>
               </View>
 
               <View class="min-w-[140px] flex-1 pl-4 border-l border-border/60 gap-0.5">
-                <Text class="text-[11px] text-muted-foreground">已用保证金</Text>
+                <Text class="text-[11px] text-muted-foreground">{translate("account.used")}</Text>
                 <Text testID="funds-margin-used" class="text-sm font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {props.funds() ? `${formatMoney(props.funds()!.marginUsed)} ${props.funds()!.currency}` : "--"}
                 </Text>
@@ -116,7 +117,7 @@ export function AccountView(props: AccountViewProps) {
             {/* Slim Margin Usage Bar */}
             <View class="gap-1">
               <View class="flex-row items-center justify-between">
-                <Text class="text-[10px] text-muted-foreground">保证金占用率</Text>
+                <Text class="text-[10px] text-muted-foreground">{translate("account.marginUsage")}</Text>
                 <Text class="text-[10px] font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {marginRatio().toFixed(1)}%
                 </Text>
@@ -139,17 +140,17 @@ export function AccountView(props: AccountViewProps) {
         {(err) => (
           <View testID="funds-error-card" class="border-b border-rose-500/30 bg-rose-500/10 px-4 py-4 items-center gap-1.5">
             <Text class="text-xs font-semibold text-rose-500">
-              CFD 资金详情暂不可用
+              {translate("account.noFunds")}
             </Text>
             <Text class="text-[11px] text-muted-foreground">{err()}</Text>
             <View
               role="button"
-              tooltip="重试读取资金"
+              tooltip={translate("account.retryFunds")}
               onPress={props.onRefresh}
               class="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-background border border-border cursor-pointer mt-0.5"
             >
               <LucideIcon name="refresh-cw" size={12} tone="foreground" />
-              <Text class="text-xs font-medium text-foreground">重试</Text>
+              <Text class="text-xs font-medium text-foreground">{translate("common.retry")}</Text>
             </View>
           </View>
         )}
@@ -159,12 +160,12 @@ export function AccountView(props: AccountViewProps) {
       <View testID="positions-card">
         <View class="flex-row items-center justify-between px-4 py-2 border-b border-border/70 bg-muted/20">
           <View class="flex-row items-center gap-1.5">
-            <Text class="text-xs font-semibold text-foreground">全部持仓</Text>
+            <Text class="text-xs font-semibold text-foreground">{translate("account.allPositions")}</Text>
             <View class="px-1.5 py-0.5 rounded-full bg-primary/15">
               <Text class="text-[10px] font-semibold text-primary">{props.positions().length}</Text>
             </View>
           </View>
-          <Text class="text-[11px] text-muted-foreground">按 positionId 区分，支持部分或全部市价平仓</Text>
+          <Text class="text-[11px] text-muted-foreground">{translate("account.closeInfo")}</Text>
         </View>
 
         <If
@@ -174,22 +175,22 @@ export function AccountView(props: AccountViewProps) {
               when={props.positions().length > 0}
               else={
                 <View testID="positions-empty" class="py-10 px-4 items-center gap-1">
-                  <Text class="text-xs font-medium text-foreground">当前暂无持仓</Text>
+                  <Text class="text-xs font-medium text-foreground">{translate("account.noPositions")}</Text>
                   <Text class="text-[11px] text-muted-foreground">
-                    前往「行情」页面提交市价单或成交限价单后，持仓会在此实时展示。
+                    {translate("account.emptyHint")}
                   </Text>
                 </View>
               }
             >
               <View>
                 <View class="flex-row items-center px-4 py-1.5 bg-muted/30 border-b border-border/70">
-                  <Text class="w-[88px] text-[10px] font-semibold text-muted-foreground">持仓编号</Text>
-                  <Text class="w-[104px] text-[10px] font-semibold text-muted-foreground">品种代码</Text>
-                  <Text class="w-[62px] text-[10px] font-semibold text-muted-foreground">方向</Text>
-                  <Text class="w-[84px] text-[10px] font-semibold text-muted-foreground">持仓手数</Text>
-                  <Text class="w-[98px] text-[10px] font-semibold text-muted-foreground">开仓均价</Text>
-                  <Text class="flex-1 text-[10px] font-semibold text-muted-foreground">浮动盈亏</Text>
-                  <Text class="w-[84px] text-[10px] font-semibold text-muted-foreground text-right">操作</Text>
+                  <Text class="w-[88px] text-[10px] font-semibold text-muted-foreground">{translate("position.id")}</Text>
+                  <Text class="w-[104px] text-[10px] font-semibold text-muted-foreground">{translate("market.symbolCode")}</Text>
+                  <Text class="w-[62px] text-[10px] font-semibold text-muted-foreground">{translate("order.side")}</Text>
+                  <Text class="w-[84px] text-[10px] font-semibold text-muted-foreground">{translate("position.size")}</Text>
+                  <Text class="w-[98px] text-[10px] font-semibold text-muted-foreground">{translate("position.entryPrice")}</Text>
+                  <Text class="flex-1 text-[10px] font-semibold text-muted-foreground">{translate("account.unrealized")}</Text>
+                  <Text class="w-[84px] text-[10px] font-semibold text-muted-foreground text-right">{translate("common.actions")}</Text>
                 </View>
                 <Each of={props.positions()} key={(p) => p.positionId}>
                   {(p) => (
@@ -199,7 +200,7 @@ export function AccountView(props: AccountViewProps) {
                       </Text>
                       <View
                         role="button"
-                        tooltip={`跳转到 ${p().symbol} 行情`}
+                        tooltip={translate("market.goToSymbol", { symbol: p().symbol })}
                         onPress={() => props.onJumpToMarket(p().symbol)}
                         class="w-[104px] cursor-pointer"
                       >
@@ -220,7 +221,7 @@ export function AccountView(props: AccountViewProps) {
                               "text-rose-500": p().side === "sell",
                             }}
                           >
-                            {p().side === "buy" ? "多头" : "空头"}
+                            {p().side === "buy" ? translate("side.long") : translate("side.short")}
                           </Text>
                         </View>
                       </View>
@@ -229,7 +230,7 @@ export function AccountView(props: AccountViewProps) {
                         class="w-[84px] text-xs font-semibold text-foreground"
                         style={{ fontVariant: ["tabular-nums"] }}
                       >
-                        {p().qty} 手
+                        {p().qty}{" "}{translate("unit.lots")}
                       </Text>
                       <Text class="w-[98px] text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                         {p().openPrice}
@@ -248,8 +249,8 @@ export function AccountView(props: AccountViewProps) {
                         <View
                           testID={`close-position-btn-${p().positionId}`}
                           role="button"
-                          tooltip={`平仓 ${p().positionId}`}
-                          accessibilityLabel={`平仓 ${p().positionId}`}
+                          tooltip={translate("position.closeById", { positionId: p().positionId })}
+                          accessibilityLabel={translate("position.closeById", { positionId: p().positionId })}
                           accessibilityState={{ disabled: props.tradeBusy() }}
                           onPress={() => {
                             if (!props.tradeBusy()) props.onRequestClose(p());
@@ -257,7 +258,7 @@ export function AccountView(props: AccountViewProps) {
                           class="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer"
                           classList={{ "opacity-40": props.tradeBusy() }}
                         >
-                          <Text class="text-[11px] font-semibold text-amber-500">平仓</Text>
+                          <Text class="text-[11px] font-semibold text-amber-500">{translate("position.close")}</Text>
                         </View>
                       </View>
                     </View>
@@ -270,17 +271,17 @@ export function AccountView(props: AccountViewProps) {
           {(err) => (
             <View testID="positions-error-card" class="p-5 items-center gap-2">
               <Text class="text-xs font-semibold text-rose-500">
-                {isPermissionError(err()) ? "缺少读取持仓权限" : "持仓列表读取失败"}
+                {isPermissionError(err()) ? translate("position.permission") : translate("position.loadFailed")}
               </Text>
               <Text class="text-[11px] text-muted-foreground">{err()}</Text>
               <View
                 role="button"
-                tooltip="重试读取持仓"
+                tooltip={translate("position.retry")}
                 onPress={props.onRefresh}
                 class="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-secondary hover:bg-secondary/80 cursor-pointer"
               >
                 <LucideIcon name="refresh-cw" size={12} tone="foreground" />
-                <Text class="text-xs font-medium text-foreground">重试</Text>
+                <Text class="text-xs font-medium text-foreground">{translate("common.retry")}</Text>
               </View>
             </View>
           )}

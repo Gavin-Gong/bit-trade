@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { BitgetError, decimal, minutes, units, validateClose, validateOrder } from "./model";
 import type { Candle, CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, Side } from "./model";
 
@@ -38,14 +39,14 @@ export class CfdSession {
   positions() { return this.api.positions(); }
 
   private async exclusive<T>(action: () => Promise<T>) {
-    if (this.gate.busy) throw new Error("正在处理上一笔操作");
+    if (this.gate.busy) throw new Error(translate("trade.busy"));
     this.gate.busy = true;
     try { return await action(); } finally { this.gate.busy = false; }
   }
   private async instrument(symbol: string) {
     try {
       const rule = (await this.instruments()).find(item => item.symbol === symbol);
-      if (!rule) throw new Error("账户品种不存在");
+      if (!rule) throw new Error(translate("trade.missingInstrument"));
       return rule;
     } catch (error) {
       // Bitget can deny account specifications while still accepting CFD orders.
@@ -58,7 +59,7 @@ export class CfdSession {
     return this.exclusive(async () => {
       const [rule, quotes] = await Promise.all([this.instrument(order.symbol), this.tickers(order.symbol)]);
       const quote = quotes.find(item => item.symbol === order.symbol);
-      if (!quote) throw new Error("暂无该品种报价");
+      if (!quote) throw new Error(translate("trade.noQuote"));
       validateOrder(order, rule, quote);
       let trxId: string;
       try {
@@ -73,12 +74,12 @@ export class CfdSession {
   }
   cancel(symbol: string, orderId: string) {
     return this.exclusive(async () => {
-      if (!symbol || !orderId) throw new Error("缺少待撤订单");
+      if (!symbol || !orderId) throw new Error(translate("trade.missingOrder"));
       const result: TradeResult = { status: "submitted", symbol, orderId };
       if (!(await this.orders(symbol)).some(o => o.symbol === symbol && o.orderId === orderId)) {
         const actual = await this.orderResult(result);
         if (actual) return actual;
-        throw new Error("当前品种找不到待撤订单，请刷新");
+        throw new Error(translate("trade.orderGone"));
       }
       try {
         await this.api.cancel(orderId);
@@ -94,7 +95,7 @@ export class CfdSession {
   close(positionId: string, qty: string) {
     return this.exclusive(async () => {
       const position = (await this.positions()).find(item => item.positionId === positionId);
-      if (!position) throw new Error("持仓已不存在，请刷新");
+      if (!position) throw new Error(translate("trade.positionGone"));
       validateClose(position, qty, await this.instrument(position.symbol));
       const result: TradeResult = { status: "submitted", symbol: position.symbol, positionId };
       try {

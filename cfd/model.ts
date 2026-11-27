@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 export type Side = "buy" | "sell";
 export type NativeInterval = "1m" | "15m" | "1h" | "4h" | "1d";
 export type Interval = NativeInterval | "5m" | "30m";
@@ -59,7 +60,7 @@ export class BitgetError extends Error {
 const precision = 24;
 const scale = 10n ** BigInt(precision);
 export function units(value: string): bigint {
-  if (typeof value !== "string" || !/^\d{1,30}(\.\d{1,24})?$/.test(value)) throw new Error("请输入有效的十进制数值");
+  if (typeof value !== "string" || !/^\d{1,30}(\.\d{1,24})?$/.test(value)) throw new Error(translate("validation.decimal"));
   const [whole, fraction = ""] = value.split(".");
   return BigInt(whole) * scale + BigInt(fraction.padEnd(precision, "0"));
 }
@@ -70,16 +71,16 @@ export function decimal(value: bigint): string {
 }
 function checkVolume(qty: string, instrument: Instrument) {
   const value = units(qty), min = units(instrument.minVolume), step = units(instrument.stepVolume);
-  if (value <= 0n || value < min || value > units(instrument.maxVolume)) throw new Error("手数超出品种允许范围");
-  if (step === 0n || (value - min) % step !== 0n) throw new Error(`手数步长为 ${instrument.stepVolume}`);
+  if (value <= 0n || value < min || value > units(instrument.maxVolume)) throw new Error(translate("validation.qtyRange"));
+  if (step === 0n || (value - min) % step !== 0n) throw new Error(translate("validation.qtyStep", { stepVolume: instrument.stepVolume }));
 }
 export function validateClose(position: Position, qty: string, instrument?: Instrument) {
-  if (instrument && (instrument.symbol !== position.symbol || !["1", "2"].includes(instrument.enable))) throw new Error("品种暂停交易");
+  if (instrument && (instrument.symbol !== position.symbol || !["1", "2"].includes(instrument.enable))) throw new Error(translate("validation.suspended"));
   const quantity = units(qty), held = units(position.qty);
-  if (quantity <= 0n || quantity > held) throw new Error("平仓手数超过持仓或为零");
+  if (quantity <= 0n || quantity > held) throw new Error(translate("validation.closeQty"));
   if (instrument && quantity !== held) {
     checkVolume(qty, instrument);
-    if (held - quantity < units(instrument.minVolume)) throw new Error("剩余持仓低于最小手数");
+    if (held - quantity < units(instrument.minVolume)) throw new Error(translate("validation.remainingQty"));
   }
 }
 export const quoteMaxAge = 60_000;
@@ -88,44 +89,44 @@ export function isStale(ticker: Ticker, now = Date.now()) {
   return !Number.isFinite(age) || age > quoteMaxAge || age < -5_000;
 }
 export function validateOrder(order: PlaceOrder, instrument: Instrument | undefined, quote: Ticker, now = Date.now()) {
-  if ((instrument && order.symbol !== instrument.symbol) || order.symbol !== quote.symbol) throw new Error("品种与行情不匹配");
-  if (instrument && instrument.enable !== "2") throw new Error(instrument.enable === "1" ? "该品种只允许平仓" : "品种暂停交易");
-  if (isStale(quote, now)) throw new Error("报价已过期，请刷新行情");
-  if (!["buy", "sell"].includes(order.side) || !["market", "limit"].includes(order.orderType)) throw new Error("订单方向或类型无效");
+  if ((instrument && order.symbol !== instrument.symbol) || order.symbol !== quote.symbol) throw new Error(translate("validation.symbolMismatch"));
+  if (instrument && instrument.enable !== "2") throw new Error(instrument.enable === "1" ? translate("validation.closeOnly") : translate("validation.suspended"));
+  if (isStale(quote, now)) throw new Error(translate("validation.stale"));
+  if (!["buy", "sell"].includes(order.side) || !["market", "limit"].includes(order.orderType)) throw new Error(translate("validation.sideOrType"));
   if (instrument) checkVolume(order.qty, instrument);
-  else if (units(order.qty) <= 0n) throw new Error("委托手数必须大于零");
+  else if (units(order.qty) <= 0n) throw new Error(translate("validation.positiveQty"));
   validatePrices(order, instrument, quote);
 }
 
 function validatePrices(order: Pick<PlaceOrder, "orderType" | "side" | "price" | "takeProfit" | "stopLoss">, instrument: Instrument | undefined, quote: Ticker) {
   const digits = Number(instrument?.digits ?? 0);
   const tick = instrument ? units(instrument.tickSize) : undefined;
-  if (!Number.isInteger(digits) || digits < 0 || digits > precision || tick === 0n) throw new Error("品种报价精度无效");
+  if (!Number.isInteger(digits) || digits < 0 || digits > precision || tick === 0n) throw new Error(translate("validation.precision"));
   function price(value: string) {
     const p = units(value);
-    if (p <= 0n) throw new Error("价格必须大于零");
+    if (p <= 0n) throw new Error(translate("validation.positivePrice"));
     if (tick !== undefined && (p % tick !== 0n || p % (scale / 10n ** BigInt(digits)) !== 0n)) {
-      throw new Error(`价格须符合品种精度及最小变动 ${instrument?.tickSize}`);
+      throw new Error(translate("validation.priceStep", { tickSize: instrument?.tickSize }));
     }
     return p;
   }
   const buy = order.side === "buy", bid = units(quote.bid1), ask = units(quote.ask1);
-  if (bid === 0n || ask < bid) throw new Error("买卖报价无效");
+  if (bid === 0n || ask < bid) throw new Error(translate("validation.bidAsk"));
   const limit = order.orderType === "limit";
-  if (!limit && order.price !== undefined) throw new Error("市价单无需指定价格");
+  if (!limit && order.price !== undefined) throw new Error(translate("validation.marketPrice"));
   const reference = limit ? price(order.price ?? "") : buy ? bid : ask;
   const distance = instrument ? units(instrument.stopLevel) / 10n ** BigInt(digits) : 0n;
   for (const [value, above] of [[order.takeProfit, buy], [order.stopLoss, !buy]] as const) {
     if (value === undefined) continue;
     const p = price(value), gap = above ? p - reference : reference - p;
-    if (gap <= 0n || gap < distance) throw new Error("止盈止损方向或最小距离无效");
+    if (gap <= 0n || gap < distance) throw new Error(translate("validation.stops"));
   }
 }
 export function checkHistory(query: HistoryQuery, now: number) {
   const { limit = 10, pageNo = 1, cursor, startTime, endTime } = query;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50 || !Number.isInteger(pageNo) || pageNo < 1 || (pageNo > 1 && !cursor)) throw new Error("历史订单分页参数无效");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50 || !Number.isInteger(pageNo) || pageNo < 1 || (pageNo > 1 && !cursor)) throw new Error(translate("validation.historyPage"));
   const day = 86_400_000;
   const end = endTime ?? now, start = startTime ?? end - 30 * day;
-  if (![start, end].every(Number.isSafeInteger) || end > now || start < now - 90 * day || end < start || end - start > 30 * day) throw new Error("历史订单可查近 90 天，每次最多 30 天");
+  if (![start, end].every(Number.isSafeInteger) || end > now || start < now - 90 * day || end < start || end - start > 30 * day) throw new Error(translate("validation.historyRange"));
   return { limit, pageNo, cursor, startTime: start, endTime: end };
 }

@@ -23,6 +23,7 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
     },
     width: 1280,
     height: 820,
+    locale: "zh-CN",
     platform: "macos",
     colorScheme: "dark",
   });
@@ -82,6 +83,7 @@ test("verifies macOS UI layout, modals, dark/light themes and edge states", asyn
   const edge = await open("./fixtures/EdgeStatesApp.tsx", {
     width: 1280,
     height: 820,
+    locale: "zh-CN",
     platform: "macos",
     colorScheme: "dark",
   });

@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { Canvas, colorScheme, effect, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { moveViewport, visibleRange } from "./chartHistory";
@@ -124,7 +125,7 @@ export function CandleChart(props: CandleChartProps) {
               <View
                 testID={`interval-${iv}`}
                 role="button"
-                accessibilityLabel={`K线周期 ${iv}`}
+                accessibilityLabel={translate("chart.interval", { iv })}
                 accessibilityState={{ selected: active() }}
                 onPress={() => props.onIntervalChange(iv)}
                 class="px-2 py-0.5 rounded cursor-pointer transition-colors"
@@ -148,22 +149,26 @@ export function CandleChart(props: CandleChartProps) {
         </View>
 
         <View class="flex-row items-center gap-2">
-          <Input testID="chart-qty" accessibilityLabel="图表委托手数" value={props.qty()} keyboardType="decimal-pad" onChange={e => props.setQty(e.value)} class="w-[48px] h-6 rounded border border-input px-1 text-xs text-foreground" />
-          <Text class="text-[11px] text-muted-foreground">手</Text>
+          <Input testID="chart-qty" accessibilityLabel={translate("chart.orderQty")} value={props.qty()} keyboardType="decimal-pad" onChange={e => props.setQty(e.value)} class="w-[48px] h-6 rounded border border-input px-1 text-xs text-foreground" />
+          <Text class="text-[11px] text-muted-foreground">{translate("unit.lots")}</Text>
           {(["buy", "sell"] as const).map(side => (
             <View testID={"chart-" + side} role="button" onPress={() => props.onTrade(side, selectedPrice())} class="rounded bg-secondary px-2 py-1 cursor-pointer">
-              <Text class={side === "buy" ? "text-xs text-emerald-500" : "text-xs text-rose-500"}>{side === "buy" ? "买" : "卖"} {selectedPrice() ?? "市价"}</Text>
+              <Text class={side === "buy" ? "text-xs text-emerald-500" : "text-xs text-rose-500"}>
+                {selectedPrice()
+                  ? translate(side === "buy" ? "chart.buyAt" : "chart.sellAt", { price: selectedPrice() })
+                  : translate(side === "buy" ? "order.marketBuy" : "order.marketSell")}
+              </Text>
             </View>
           ))}
-          <If when={selectedPrice()}><View role="button" accessibilityLabel="清除选价" onPress={() => selectedPrice.set(undefined)}><Text class="text-xs text-muted-foreground">×</Text></View></If>
+          <If when={selectedPrice()}><View role="button" accessibilityLabel={translate("chart.clearPrice")} onPress={() => selectedPrice.set(undefined)}><Text class="text-xs text-muted-foreground">×</Text></View></If>
           <View testID="chart-fullscreen" role="button" onPress={() => props.onFullscreen(!props.fullscreen())} class="rounded bg-secondary px-2 py-1 cursor-pointer">
-            <Text class="text-xs text-foreground">{props.fullscreen() ? "退出全屏" : "全屏"}</Text>
+            <Text class="text-xs text-foreground">{props.fullscreen() ? translate("chart.exitFullscreen") : translate("chart.fullscreen")}</Text>
           </View>
         </View>
         <View class="flex-row items-center gap-2.5">
           <If
             when={activeCandle()}
-            else={<Text class="text-[11px] text-muted-foreground">等待 K 线...</Text>}
+            else={<Text class="text-[11px] text-muted-foreground">{translate("chart.waiting")}</Text>}
           >
             {(c) => {
               const up = () => Number(c()[4]) >= Number(c()[1]);
@@ -173,16 +178,16 @@ export function CandleChart(props: CandleChartProps) {
                     {formatShortDateTime(c()[0])}
                   </Text>
                   <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                    开 <Text class="text-foreground font-medium">{formatFixed(c()[1], digits())}</Text>
+                    {translate("chart.open")}{" "}<Text class="text-foreground font-medium">{formatFixed(c()[1], digits())}</Text>
                   </Text>
                   <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                    高 <Text class="text-emerald-500 font-medium">{formatFixed(c()[2], digits())}</Text>
+                    {translate("chart.high")}{" "}<Text class="text-emerald-500 font-medium">{formatFixed(c()[2], digits())}</Text>
                   </Text>
                   <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                    低 <Text class="text-rose-500 font-medium">{formatFixed(c()[3], digits())}</Text>
+                    {translate("chart.low")}{" "}<Text class="text-rose-500 font-medium">{formatFixed(c()[3], digits())}</Text>
                   </Text>
                   <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                    收{" "}
+                    {translate("chart.close")}{" "}
                     <Text
                       class="font-semibold"
                       classList={{ "text-emerald-500": up(), "text-rose-500": !up() }}
@@ -195,14 +200,14 @@ export function CandleChart(props: CandleChartProps) {
             }}
           </If>
           <Text class="text-[10px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-            {props.loading() ? "刷新中" : `${visible().length}/${props.candles().length}根`}
+            {props.loading() ? translate("common.refreshing") : translate("chart.barCount", { visible: visible().length, total: props.candles().length })}
           </Text>
         </View>
       </View>
 
       <If when={props.paging() || props.exhausted() || !!props.pageError() || (!!props.error() && props.candles().length > 0)}>
         <View class="px-3 py-1" role="button" onPress={() => props.pageError() ? props.onOlder() : props.error() && props.onRetry()}>
-          <Text class="text-[11px] text-muted-foreground">{props.pageError() || props.error() ? (props.pageError() ?? props.error()) + " · 点击重试" : props.paging() ? "正在加载历史…" : "已到最早行情"}</Text>
+          <Text class="text-[11px] text-muted-foreground">{props.pageError() || props.error() ? (props.pageError() ?? props.error()) + translate("chart.tapRetry") : props.paging() ? translate("chart.loadingHistory") : translate("chart.oldest")}</Text>
         </View>
       </If>
       {/* Main Chart Surface */}
@@ -215,7 +220,7 @@ export function CandleChart(props: CandleChartProps) {
               else={
                 <View class="flex-1 items-center justify-center p-4 gap-1.5">
                   <Text class="text-xs text-muted-foreground">
-                    {props.loading() ? "正在加载 K 线..." : "暂无 K 线数据"}
+                    {props.loading() ? translate("chart.loading") : translate("chart.empty")}
                   </Text>
                 </View>
               }
@@ -224,7 +229,7 @@ export function CandleChart(props: CandleChartProps) {
                 testID="kline-canvas"
                 class="flex-1 w-full h-full cursor-crosshair"
                 onLayout={(e) => { chartWidth.set(e.bounds.size.width); height.set(e.bounds.size.height); }}
-                role="button" accessibilityLabel="K线图，点击选择限价，拖动平移，滚轮缩放"
+                role="button" accessibilityLabel={translate("chart.accessibility")}
                 onPress={e => {
                   const { x, y } = e.position;
                   if (x >= 8 && x <= chartWidth() - 72 && y >= 12 && y <= height() - 22) selectedPrice.set(props.snapPrice(priceAt(y)));
@@ -418,16 +423,16 @@ export function CandleChart(props: CandleChartProps) {
         >
           {(err) => (
             <View class="flex-1 items-center justify-center p-4 gap-2">
-              <Text class="text-xs font-medium text-rose-500">K 线加载失败：{err()}</Text>
+              <Text class="text-xs font-medium text-rose-500">{translate("chart.failed", { error: err() })}</Text>
               <View
                 role="button"
-                tooltip="重试加载 K 线"
-                accessibilityLabel="重试加载 K 线"
+                tooltip={translate("chart.retry")}
+                accessibilityLabel={translate("chart.retry")}
                 onPress={props.onRetry}
                 class="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-secondary hover:bg-secondary/80 cursor-pointer"
               >
                 <LucideIcon name="refresh-cw" size={12} tone="foreground" />
-                <Text class="text-xs font-medium text-foreground">重试</Text>
+                <Text class="text-xs font-medium text-foreground">{translate("common.retry")}</Text>
               </View>
             </View>
           )}
@@ -437,7 +442,7 @@ export function CandleChart(props: CandleChartProps) {
               class="absolute left-2 h-[18px] px-1 rounded bg-card border border-border justify-center"
               style={{ top: label().top }}>
               <Text class="text-[10px] font-semibold" classList={{ "text-emerald-500": Number(label().position.unrealizedPnl) >= 0, "text-rose-500": Number(label().position.unrealizedPnl) < 0 }}>
-                {label().position.positionId} · {label().position.side === "buy" ? "多" : "空"} {label().position.qty} · {label().position.unrealizedPnl} USD
+                {label().position.positionId} · {label().position.side === "buy" ? translate("position.long") : translate("position.short")} {label().position.qty} · {label().position.unrealizedPnl} USD
               </Text>
             </View>}
         </Each>

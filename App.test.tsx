@@ -3,7 +3,7 @@ import { expect, open, test } from "nsh/test";
 import { enterCredentials, infoUrl, liveNetwork } from "./tests/connect";
 import { holding, pendingOrder, venueFixture } from "./tests/fixtures/venue";
 
-const desktop = { width: 1280, height: 800, platform: "macos" as const };
+const desktop = { locale: "zh-CN", width: 1280, height: 800, platform: "macos" as const };
 
 test("requires setup on first launch and keeps rejected keys at the gate", async () => {
   const app = await open("./App.tsx", { ...desktop, network: {
@@ -23,6 +23,53 @@ test("requires setup on first launch and keeps rejected keys at the gate", async
   const reopened = await open("./App.tsx", { ...desktop, storage: app.storage() });
   await reopened.waitFor("id:account-dialog");
   expect(reopened.requests().length).toBe(0);
+});
+
+test("switches language without losing the order draft and restores the preference on launch", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: await liveNetwork() });
+  await enterCredentials(app);
+  await app.waitFor("id:symbol-item-XAUUSD");
+  await app.press("id:type-limit-btn");
+  await app.clear("id:order-price-input");
+  await app.type("id:order-price-input", "2600.25");
+  await app.press("id:topbar-connect-btn");
+  await app.press("id:language-en");
+  await app.waitFor("text:Verify and connect");
+  await app.press("label:Close account settings");
+  await app.waitFor("text:Spot gold");
+  expect(app.texts()).toContain("Metals");
+  expect(app.texts()).toContain("Place buy limit");
+  await app.press("id:submit-order-btn");
+  await app.waitFor("text:Confirm CFD order");
+  expect(app.texts()).toContain("2600.25");
+  await app.press("id:confirm-order-cancel");
+  await app.press("id:nav-tab-orders");
+  await app.waitFor("text:No orders in this period");
+  await app.press("id:nav-tab-account");
+  await app.waitFor("text:Funds and positions");
+  expect(app.requests().some(request => request.method === "POST")).toBe(false);
+
+  const next = await open("./App.tsx", { ...desktop, storage: app.storage(), network: {
+    [infoUrl]: { body: { code: "40009" } },
+  } });
+  await next.waitFor("text:Verify and connect");
+  await next.type("id:input-api-key", "fixture-key");
+  await next.type("id:input-api-secret", "fixture-secret");
+  await next.type("id:input-api-passphrase", "fixture-pass");
+  await next.press("id:connect-account-btn");
+  await next.waitFor("text:Invalid API signature (40009)");
+  await next.press("id:language-system");
+  await next.waitFor("text:验证并连接");
+  expect(next.storage().language).toBe("system");
+});
+
+test("uses system language and falls back to English for unsupported locales", async () => {
+  const app = await open("./App.tsx", { ...desktop, locale: "fr-FR", storage: { language: "unknown" } });
+  await app.waitFor("text:Verify and connect");
+  await app.press("id:language-zh-Hans");
+  await app.waitFor("text:验证并连接");
+  const restored = await open("./App.tsx", { ...desktop, locale: "en-GB", storage: app.storage() });
+  await restored.waitFor("text:验证并连接");
 });
 
 const cfdUrl = "https://api.bitget.com/api/v3/cfd/";

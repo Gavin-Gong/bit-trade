@@ -1,5 +1,6 @@
+import { setLocale, t as translate } from "nsh/i18n";
 import { appInfo, batch, signal, Storage, Text, View } from "nsh";
-import { Dialog, Input } from "nsh/base";
+import { Dialog, Input, Radio, RadioGroup } from "nsh/base";
 import { accountFingerprint, connectAccount, developmentCredentials, forgetCredentials, loadCredentials, saveCredentials } from "../cfd";
 import type { ConnectedAccount, Credentials } from "../cfd";
 import { AppLogo, LucideIcon } from "./Icons";
@@ -11,7 +12,11 @@ export interface AccountDialogProps {
   onConnect: (account: ConnectedAccount, warning?: string) => void;
 }
 
+const languages = ["system", "zh-Hans", "en"] as const;
+type Language = typeof languages[number];
+
 export function AccountDialog(props: AccountDialogProps) {
+  const language = signal<Language>("system");
   const devCredentials = appInfo().development ? developmentCredentials() : null;
   const apiKey = signal(devCredentials?.apiKey ?? "");
   const secret = signal(devCredentials?.secret ?? "");
@@ -20,6 +25,21 @@ export function AccountDialog(props: AccountDialogProps) {
   const saveToKeychain = signal(!devCredentials);
   const busy = signal(false);
   const status = signal<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
+
+  function applyLanguage(next: Language) {
+    language.set(next);
+    setLocale(next === "system" ? null : next);
+  }
+
+  async function chooseLanguage(next: Language) {
+    applyLanguage(next);
+    status.set(null);
+    try {
+      await Storage.setItem("language", next);
+    } catch {
+      status.set({ tone: "error", text: translate("language.saveFailed") });
+    }
+  }
 
   async function readSavedCredentials() {
     const stored = await loadCredentials();
@@ -36,9 +56,9 @@ export function AccountDialog(props: AccountDialogProps) {
     busy.set(true);
     try {
       const stored = await readSavedCredentials();
-      status.set(stored ? { tone: "ok", text: "已载入保存的凭证" } : { tone: "info", text: "此账户尚未保存凭证" });
+      status.set(stored ? { tone: "ok", text: translate("connection.loaded") } : { tone: "info", text: translate("connection.noCredentials") });
     } catch (e) {
-      status.set({ tone: "error", text: e instanceof Error ? e.message : "读取钥匙串失败" });
+      status.set({ tone: "error", text: e instanceof Error ? e.message : translate("keychain.readFailed") });
     } finally {
       busy.set(false);
     }
@@ -47,12 +67,14 @@ export function AccountDialog(props: AccountDialogProps) {
   async function restoreConnection() {
     busy.set(true);
     try {
+      const storedLanguage = await Storage.getItem("language").catch(() => null);
+      if (storedLanguage === "zh-Hans" || storedLanguage === "en") applyLanguage(storedLanguage);
       const choice = await Storage.getItem("lastConnection");
       const [mode, fingerprint] = choice?.split(":") ?? [];
       if (mode === "live" && fingerprint && /^[0-9a-f]{64}$/.test(fingerprint) &&
           (!devCredentials || fingerprint === accountFingerprint(devCredentials))) {
         const stored = devCredentials ?? await readSavedCredentials();
-        if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error("已保存的账户凭证已变更或移除，请重新连接");
+        if (!stored || accountFingerprint(stored) !== fingerprint) throw new Error(translate("connection.changed"));
         const account = await connectAccount(stored, { restore: true });
         saveToKeychain.set(true);
         props.onConnect(account);
@@ -60,10 +82,10 @@ export function AccountDialog(props: AccountDialogProps) {
       }
       if (choice) saveToKeychain.set(false);
       else if (!appInfo().development && await readSavedCredentials()) {
-        status.set({ tone: "ok", text: "已载入保存的凭证" });
+        status.set({ tone: "ok", text: translate("connection.loaded") });
       }
     } catch (e) {
-      status.set({ tone: "error", text: e instanceof Error ? e.message : "恢复账户连接失败" });
+      status.set({ tone: "error", text: e instanceof Error ? e.message : translate("connection.restoreFailed") });
     } finally {
       busy.set(false);
     }
@@ -81,9 +103,9 @@ export function AccountDialog(props: AccountDialogProps) {
       apiKey.set("");
       secret.set("");
       passphrase.set("");
-      status.set({ tone: "info", text: "已从 macOS 钥匙串移除保存的凭证" });
+      status.set({ tone: "info", text: translate("keychain.removed") });
     } catch (e) {
-      status.set({ tone: "error", text: e instanceof Error ? e.message : "移除钥匙串凭证失败" });
+      status.set({ tone: "error", text: e instanceof Error ? e.message : translate("keychain.removeFailed") });
     } finally {
       busy.set(false);
     }
@@ -96,7 +118,7 @@ export function AccountDialog(props: AccountDialogProps) {
       passphrase: passphrase().trim(),
     };
     if (!creds.apiKey || !creds.secret || !creds.passphrase) {
-      status.set({ tone: "error", text: "请完整填写 API Key、Secret Key 和 Passphrase" });
+      status.set({ tone: "error", text: translate("connection.required") });
       return;
     }
     busy.set(true);
@@ -110,13 +132,13 @@ export function AccountDialog(props: AccountDialogProps) {
         try {
           await saveCredentials(creds);
           savedCredentials = creds;
-        } catch { warning = "凭证未能保存到 macOS 钥匙串"; }
+        } catch { warning = translate("keychain.saveFailed"); }
       }
       const resume = saveToKeychain() && !warning ? accountFingerprint(creds) : "manual";
       await Storage.setItem("lastConnection", `live:${resume}`);
       props.onConnect(account, warning);
     } catch (e) {
-      status.set({ tone: "error", text: e instanceof Error ? e.message : "连接 Bitget 失败" });
+      status.set({ tone: "error", text: e instanceof Error ? e.message : translate("connection.failed") });
     } finally {
       busy.set(false);
     }
@@ -140,22 +162,36 @@ export function AccountDialog(props: AccountDialogProps) {
         <View class="flex-row items-center gap-2.5 flex-1">
           <AppLogo size={34} testID="account-dialog-logo" />
           <View class="gap-0.5 flex-1">
-            <Text class="text-sm font-semibold text-foreground">账户连接</Text>
+            <Text class="text-sm font-semibold text-foreground">{translate("connection.title")}</Text>
             <Text class="text-[11px] text-muted-foreground">
-              实盘需要 UTA 交易读写权限。
+              {translate("connection.scope")}
             </Text>
           </View>
         </View>
         <If when={!!props.onClose}><View
           testID="account-dialog-close"
           role="button"
-          tooltip="关闭"
-          accessibilityLabel="关闭账户设置"
+          tooltip={translate("common.close")}
+          accessibilityLabel={translate("connection.close")}
           onPress={() => { if (!busy()) props.onClose?.(); }}
           class="w-6 h-6 rounded items-center justify-center hover:bg-secondary cursor-pointer"
         >
           <LucideIcon name="x" size={14} tone="muted" />
         </View></If>
+      </View>
+
+      <View class="flex-row items-center justify-between">
+        <Text class="text-[11px] font-medium text-foreground">{translate("language.label")}</Text>
+        <RadioGroup accessibilityLabel={translate("language.label")} class="flex-row gap-1 rounded-md bg-secondary p-0.5">
+          {languages.map(option => (
+            <Radio testID={`language-${option}`} checked={language() === option} disabled={busy()}
+              onChange={() => { void chooseLanguage(option); }} class="px-2 py-1 rounded cursor-pointer checked:bg-background">
+              <Text class="text-[11px] text-foreground">
+                {option === "system" ? translate("language.system") : option === "en" ? "English" : "简体中文"}
+              </Text>
+            </Radio>
+          ))}
+        </RadioGroup>
       </View>
 
       <View class="gap-2.5">
@@ -167,7 +203,7 @@ export function AccountDialog(props: AccountDialogProps) {
             value={apiKey()}
             masked={true}
             onChange={(e) => apiKey.set(e.value)}
-            placeholder="输入 Bitget UTA API Key"
+            placeholder={translate("connection.keyHint")}
             autoCapitalize="none"
             autoCorrect={false}
             class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
@@ -181,7 +217,7 @@ export function AccountDialog(props: AccountDialogProps) {
             disabled={busy()}
             value={secret()}
             onChange={(e) => secret.set(e.value)}
-            placeholder="输入 Secret Key（界面与日志均隐藏）"
+            placeholder={translate("connection.secretHint")}
             masked={true}
             autoCapitalize="none"
             autoCorrect={false}
@@ -196,7 +232,7 @@ export function AccountDialog(props: AccountDialogProps) {
             disabled={busy()}
             value={passphrase()}
             onChange={(e) => passphrase.set(e.value)}
-            placeholder="输入 API Passphrase"
+            placeholder={translate("connection.passphraseHint")}
             masked={true}
             autoCapitalize="none"
             autoCorrect={false}
@@ -223,15 +259,15 @@ export function AccountDialog(props: AccountDialogProps) {
                 <LucideIcon name="check" size={10} tone="primary-foreground" strokeWidth={3} />
               </If>
             </View>
-            <Text class="text-[11px] text-muted-foreground">记住账户并自动连接</Text>
+            <Text class="text-[11px] text-muted-foreground">{translate("connection.remember")}</Text>
           </View>
 
           <View class="flex-row items-center gap-1">
             <View
               testID="keychain-load-btn"
               role="button"
-              tooltip="从 macOS 钥匙串读取凭证"
-              accessibilityLabel="读取钥匙串"
+              tooltip={translate("keychain.loadTip")}
+              accessibilityLabel={translate("keychain.load")}
               onPress={() => { if (!busy()) void handleLoadKeychain(); }}
               class="w-7 h-7 rounded-md border border-border/80 bg-secondary/50 hover:bg-secondary items-center justify-center cursor-pointer"
             >
@@ -240,8 +276,8 @@ export function AccountDialog(props: AccountDialogProps) {
             <View
               testID="keychain-forget-btn"
               role="button"
-              tooltip="清除钥匙串中保存的凭证"
-              accessibilityLabel="清除凭证"
+              tooltip={translate("keychain.clearTip")}
+              accessibilityLabel={translate("keychain.clear")}
               onPress={() => { if (!busy()) void handleForgetKeychain(); }}
               class="w-7 h-7 rounded-md border border-border/80 hover:bg-rose-500/15 items-center justify-center cursor-pointer"
             >
@@ -285,7 +321,7 @@ export function AccountDialog(props: AccountDialogProps) {
           classList={{ "opacity-50": busy() }}
         >
           <Text class="text-xs font-semibold text-primary-foreground">
-            {busy() ? "请稍候…" : "验证并连接"}
+            {busy() ? translate("connection.wait") : translate("connection.verify")}
           </Text>
         </View>
       </View>

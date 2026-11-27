@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { batch, colorScheme, effect, Keyboard, keymap, lifecycle, network, Overlay, setColorScheme, signal, Storage, Text, View, wakeCount } from "nsh";
 import { Button, Toast, ToastManager, ToastStack } from "nsh/base";
 import type { ToastEntry } from "nsh/base";
@@ -91,7 +92,7 @@ export function TradingApp(props: TradingAppProps) {
     const list = favorites();
     const next = list.includes(symbol) ? list.filter(s => s !== symbol) : [...list, symbol];
     favorites.set(next);
-    void Storage.setItem("favoriteSymbols", JSON.stringify(next)).catch(() => showNotice("warn", "未能保存自选品种"));
+    void Storage.setItem("favoriteSymbols", JSON.stringify(next)).catch(() => showNotice("warn", translate("market.favoriteSaveFailed")));
   }
   const marketWidths = signal({ list: 218, ticket: 272 });
   const activityHeight = signal(166);
@@ -171,7 +172,7 @@ export function TradingApp(props: TradingAppProps) {
       quoteError.set(null);
     } catch (e) {
       if (epoch !== sessionEpoch || seq !== quoteSeq) return;
-      quoteError.set(e instanceof Error ? e.message : "行情获取失败");
+      quoteError.set(e instanceof Error ? e.message : translate("quote.failed"));
     }
   }
 
@@ -193,13 +194,13 @@ export function TradingApp(props: TradingAppProps) {
         fundsError.set(null);
       } else {
         funds.set(null);
-        fundsError.set(fundsRes.reason instanceof Error ? fundsRes.reason.message : "资金读取失败");
+        fundsError.set(fundsRes.reason instanceof Error ? fundsRes.reason.message : translate("account.fundsFailed"));
       }
       if (posRes.status === "fulfilled") {
         positions.set(posRes.value);
         positionsError.set(null);
       } else {
-        positionsError.set(posRes.reason instanceof Error ? posRes.reason.message : "持仓读取失败");
+        positionsError.set(posRes.reason instanceof Error ? posRes.reason.message : translate("account.positionsFailed"));
       }
       accountLoading.set(false);
     });
@@ -228,7 +229,7 @@ export function TradingApp(props: TradingAppProps) {
         openOrders.set(openRes.value);
         openOrdersError.set(null);
       } else {
-        openOrdersError.set(openRes.reason instanceof Error ? openRes.reason.message : "挂单读取失败");
+        openOrdersError.set(openRes.reason instanceof Error ? openRes.reason.message : translate("orders.readFailed"));
       }
       if (histRes.status === "fulfilled") {
         historyOrders.set(histRes.value);
@@ -237,7 +238,7 @@ export function TradingApp(props: TradingAppProps) {
       } else {
         historyOrders.set([]);
         historyHasNext.set(false);
-        historyError.set(histRes.reason instanceof Error ? histRes.reason.message : "历史订单读取失败");
+        historyError.set(histRes.reason instanceof Error ? histRes.reason.message : translate("orders.historyFailed"));
       }
       ordersLoading.set(false);
     });
@@ -382,7 +383,7 @@ export function TradingApp(props: TradingAppProps) {
       await afterTradeResult(result);
     } catch (e) {
       confirmOrder.set(null);
-      showNotice("error", e instanceof Error ? e.message : "下单失败");
+      showNotice("error", e instanceof Error ? e.message : translate("order.failed"));
     } finally {
       tradeBusy.set(false);
     }
@@ -395,14 +396,14 @@ export function TradingApp(props: TradingAppProps) {
       const result = await session().cancel(order.symbol, order.orderId);
       confirmCancel.set(null);
       if (result.status === "filled") {
-        showNotice("warn", `订单 ${order.orderId} 已成交，无需撤单（${formatTradeSummary(result)}）`);
+        showNotice("warn", translate("cancel.alreadyFilled", { orderId: order.orderId, summary: formatTradeSummary(result) }));
       } else {
         showNotice(result.status === "unconfirmed" ? "warn" : "ok", formatTradeSummary(result));
       }
       await Promise.all([refreshAccount(), refreshOrders(selectedSymbol())]);
     } catch (e) {
       confirmCancel.set(null);
-      showNotice("error", e instanceof Error ? e.message : "撤单失败");
+      showNotice("error", e instanceof Error ? e.message : translate("cancel.failed"));
     } finally {
       tradeBusy.set(false);
     }
@@ -417,7 +418,7 @@ export function TradingApp(props: TradingAppProps) {
       await afterTradeResult(result);
     } catch (e) {
       confirmClose.set(null);
-      showNotice("error", e instanceof Error ? e.message : "平仓失败");
+      showNotice("error", e instanceof Error ? e.message : translate("close.failed"));
     } finally {
       tradeBusy.set(false);
     }
@@ -425,7 +426,7 @@ export function TradingApp(props: TradingAppProps) {
 
   function loadSession(initialInstruments?: Instrument[]) {
     void bootstrapSession(initialInstruments).catch((e) => {
-      bootError.set(e instanceof Error ? e.message : "初始化 CFD 会话失败");
+      bootError.set(e instanceof Error ? e.message : translate("connection.sessionFailed"));
     });
   }
   loadSession(props.initialInstruments);
@@ -524,28 +525,28 @@ export function TradingApp(props: TradingAppProps) {
           <AppLogo size={20} testID="topbar-app-logo" />
           <Button
             testID="mode-pill"
-            tooltip="点击切换账户或管理 API 凭证 (⌘K)"
-            accessibilityLabel="账户连接设置"
+            tooltip={translate("connection.manage")}
+            accessibilityLabel={translate("connection.settings")}
             onPress={openSettings}
             class="flex-row items-center gap-1.5 px-2 py-0.5 rounded-full border cursor-pointer bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/15"
           >
             <View class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <Text class="text-[11px] font-medium text-emerald-500">实盘账户 · 已连接</Text>
+            <Text class="text-[11px] font-medium text-emerald-500">{translate("connection.connected")}</Text>
           </Button>
 
           <View role="tablist" class="flex-row items-center gap-0.5 rounded-md bg-secondary/70 p-0.5">
             {([
-              ["market", "行情交易", "行情交易 (⌘1)"],
-              ["orders", "订单记录", "订单记录 (⌘2)"],
-              ["account", "账户与持仓", "账户与持仓 (⌘3)"],
+              ["market", "nav.market", "nav.marketShortcut"],
+              ["orders", "nav.orders", "nav.ordersShortcut"],
+              ["account", "nav.account", "nav.accountShortcut"],
             ] as const).map(([id, label, tip]) => {
               const selected = () => activeTab() === id;
               return (
                 <Button
                   testID={`nav-tab-${id}`}
                   role="tab"
-                  tooltip={tip}
-                  accessibilityLabel={label}
+                  tooltip={translate(tip)}
+                  accessibilityLabel={translate(label)}
                   selected={selected()}
                   onPress={() => {
                     activeTab.set(id);
@@ -565,7 +566,7 @@ export function TradingApp(props: TradingAppProps) {
                       "text-muted-foreground": !selected(),
                     }}
                   >
-                    {label}
+                    {translate(label)}
                   </Text>
                 </Button>
               );
@@ -581,12 +582,12 @@ export function TradingApp(props: TradingAppProps) {
           <If when={funds()}>
             {(f) => (
               <View class="flex-row items-center gap-1.5 mr-1.5">
-                <Text class="text-[10px] text-muted-foreground">权益</Text>
+                <Text class="text-[10px] text-muted-foreground">{translate("account.equityShort")}</Text>
                 <Text testID="topbar-equity" class="text-[11px] font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   {formatMoney(f().equity)} {f().currency}
                 </Text>
                 <View class="w-px h-3 bg-border mx-0.5" />
-                <Text class="text-[10px] text-muted-foreground">可用</Text>
+                <Text class="text-[10px] text-muted-foreground">{translate("account.availableShort")}</Text>
                 <Text testID="topbar-margin-free" class="text-[11px] font-semibold text-emerald-500" style={{ fontVariant: ["tabular-nums"] }}>
                   {formatMoney(f().marginFree)}
                 </Text>
@@ -597,14 +598,14 @@ export function TradingApp(props: TradingAppProps) {
           <If when={isOffline()}>
             <View testID="offline-indicator" class="flex-row items-center gap-1 px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 mr-1">
               <LucideIcon name="wifi-off" size={12} tone="rose" />
-              <Text class="text-[11px] font-semibold text-rose-500">已离线</Text>
+              <Text class="text-[11px] font-semibold text-rose-500">{translate("connection.offline")}</Text>
             </View>
           </If>
 
           <Button
             testID="topbar-connect-btn"
-            tooltip="账户连接设置 (⌘K)"
-            accessibilityLabel="账户连接设置"
+            tooltip={translate("connection.settingsShortcut")}
+            accessibilityLabel={translate("connection.settings")}
             onPress={openSettings}
             class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
@@ -613,8 +614,8 @@ export function TradingApp(props: TradingAppProps) {
 
           <Button
             testID="topbar-refresh-btn"
-            tooltip="刷新数据 (⌘R)"
-            accessibilityLabel="刷新数据"
+            tooltip={translate("common.refreshShortcut")}
+            accessibilityLabel={translate("common.refreshData")}
             onPress={() => { void refreshActiveTab(); }}
             class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
@@ -623,8 +624,8 @@ export function TradingApp(props: TradingAppProps) {
 
           <Button
             testID="theme-toggle-btn"
-            tooltip={colorScheme() === "dark" ? "切换浅色主题" : "切换深色主题"}
-            accessibilityLabel="切换深浅色主题"
+            tooltip={colorScheme() === "dark" ? translate("theme.light") : translate("theme.dark")}
+            accessibilityLabel={translate("theme.toggle")}
             onPress={() => setColorScheme(colorScheme() === "dark" ? "light" : "dark")}
             class="w-7 h-7 rounded-md items-center justify-center hover:bg-secondary cursor-pointer transition-colors"
           >
@@ -732,7 +733,7 @@ export function TradingApp(props: TradingAppProps) {
       >
         {(err) => (
           <View testID="boot-error-view" class="flex-1 items-center justify-center p-6 gap-2.5">
-            <Text class="text-sm font-semibold text-rose-500">{props.quoteWatchlist ? "无法加载 CFD 报价列表" : "无法加载 CFD 账户品种"}</Text>
+            <Text class="text-sm font-semibold text-rose-500">{props.quoteWatchlist ? translate("quote.listFailed") : translate("account.symbolsFailed")}</Text>
             <Text class="text-xs text-muted-foreground">{err()}</Text>
             <View class="flex-row gap-2 pt-1">
               <View
@@ -740,14 +741,14 @@ export function TradingApp(props: TradingAppProps) {
                 onPress={() => loadSession()}
                 class="px-3.5 py-1.5 rounded-md bg-primary cursor-pointer"
               >
-                <Text class="text-xs font-semibold text-primary-foreground">重试连接</Text>
+                <Text class="text-xs font-semibold text-primary-foreground">{translate("connection.retry")}</Text>
               </View>
               <View
                 role="button"
                 onPress={openSettings}
                 class="px-3.5 py-1.5 rounded-md bg-secondary cursor-pointer"
               >
-                <Text class="text-xs font-medium text-foreground">检查账户凭证</Text>
+                <Text class="text-xs font-medium text-foreground">{translate("connection.check")}</Text>
               </View>
             </View>
           </View>
@@ -801,8 +802,8 @@ export function TradingApp(props: TradingAppProps) {
                     <View
                       testID={isNewest() ? "dismiss-notice-btn" : undefined}
                       role="button"
-                      tooltip="关闭提示"
-                      accessibilityLabel="关闭提示"
+                      tooltip={translate("notice.dismiss")}
+                      accessibilityLabel={translate("notice.dismiss")}
                       onPress={() => dismissToast(entry().id)}
                       class="w-5 h-5 rounded items-center justify-center hover:bg-secondary cursor-pointer"
                     >

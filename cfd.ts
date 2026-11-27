@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { accountFingerprint, instrumentCache } from "./cfd/instrumentCache";
 import { liveApi } from "./cfd/bitget";
 import { BitgetError } from "./cfd/model";
@@ -32,7 +33,7 @@ export async function connectAccount(credentials: Credentials, options: { restor
   const restored = options.restore ? cached.then(list => list ?? api.instruments()) : undefined;
   void restored?.catch(() => {});
   const access = await api.access();
-  if (!access.trade) throw new Error("实盘账户需要 UTA 交易读写权限");
+  if (!access.trade) throw new Error(translate("live.tradePermission"));
   let initialInstruments: Instrument[] | undefined;
   try {
     initialInstruments = await (restored ?? api.instruments());
@@ -44,6 +45,6 @@ export async function connectAccount(credentials: Credentials, options: { restor
   return {
     session: createLiveSession(credentials, api), initialInstruments,
     quoteWatchlist: initialInstruments === undefined,
-    warning: initialInstruments === undefined ? "品种规格读取受限，手数步长和价格精度由 Bitget 在提交时校验。" : undefined,
+    warning: initialInstruments === undefined ? translate("live.rulesUnavailable") : undefined,
   };
 }

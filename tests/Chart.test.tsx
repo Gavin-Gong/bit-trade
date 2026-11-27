@@ -65,13 +65,13 @@ test("aggregates 5m and 30m using signed native intervals and the millisecond en
 });
 
 test("shows the exchange position on the chart", async () => {
-  const app = await open("./fixtures/ChartSession.tsx", { width: 1280, height: 820, platform: "macos" });
+  const app = await open("./fixtures/ChartSession.tsx", { locale: "zh-CN", width: 1280, height: 820, platform: "macos" });
   await app.waitFor("id:chart-position-position-1");
   expect(app.texts().join(" ")).toContain("-3 USD");
 });
 
 test("panning to the left boundary fetches history and fullscreen preserves the selected range", async () => {
-  const app = await open("./fixtures/ChartSession.tsx", { width: 1280, height: 820, platform: "macos" });
+  const app = await open("./fixtures/ChartSession.tsx", { locale: "zh-CN", width: 1280, height: 820, platform: "macos" });
   await app.waitFor("id:kline-canvas");
   await app.press("id:symbol-item-XAGUSD");
   await app.waitFor("text:55/100根");
@@ -95,7 +95,7 @@ test("panning to the left boundary fetches history and fullscreen preserves the 
 });
 
 test("opens chart fullscreen, searches and switches lists and confirms a chart sell", async () => {
-  const app = await open("./fixtures/ChartSession.tsx", { width: 1280, height: 820, platform: "macos" });
+  const app = await open("./fixtures/ChartSession.tsx", { locale: "zh-CN", width: 1280, height: 820, platform: "macos" });
   await app.waitFor("id:kline-canvas");
   await app.press("id:chart-fullscreen");
   await app.waitFor("text:退出全屏");

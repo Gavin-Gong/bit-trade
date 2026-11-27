@@ -1,3 +1,4 @@
+import { t as translate } from "nsh/i18n";
 import { createMotion, effect, signal, View } from "nsh";
 import { AppLogo, LucideIcon } from "./Icons";
 
@@ -16,7 +17,7 @@ export function StartupIndicator() {
   });
   return (
     <If when={visible()}>
-      <View testID="startup-indicator" role="progressbar" accessibilityLabel="正在连接 Bitget"
+      <View testID="startup-indicator" role="progressbar" accessibilityLabel={translate("connection.connecting")}
         class="flex-1 items-center justify-center gap-4">
         <AppLogo size={48} />
         <View style={motion.style}>

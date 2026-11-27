@@ -1,0 +1,1435 @@
+{
+  "_version": 2,
+  "live.tradePermission": {
+    "zh": "实盘账户需要 UTA 交易读写权限",
+    "en": "Live trading requires UTA read/write trading permission."
+  },
+  "live.rulesUnavailable": {
+    "zh": "品种规格读取受限，手数步长和价格精度由 Bitget 在提交时校验。",
+    "en": "Instrument specifications are restricted. Bitget will validate the lot step and price precision on submission."
+  },
+  "api.invalidKey": {
+    "zh": "API Key 无效",
+    "en": "Invalid API key"
+  },
+  "api.signature": {
+    "zh": "API 签名错误",
+    "en": "Invalid API signature"
+  },
+  "api.passphrase": {
+    "zh": "API 口令错误",
+    "en": "Incorrect API passphrase"
+  },
+  "api.timestamp": {
+    "zh": "请求时间戳无效",
+    "en": "Invalid request timestamp"
+  },
+  "api.expired": {
+    "zh": "请求时间已过期，请校准系统时钟",
+    "en": "Request expired. Check your system clock."
+  },
+  "api.permission": {
+    "zh": "API 权限不足",
+    "en": "Insufficient API permissions"
+  },
+  "api.accountPermission": {
+    "zh": "账户权限不足",
+    "en": "Insufficient account permissions"
+  },
+  "api.restricted": {
+    "zh": "账户或网络访问受限",
+    "en": "Account or network access restricted"
+  },
+  "api.rateLimit": {
+    "zh": "请求过于频繁，请稍后刷新",
+    "en": "Too many requests. Try again later."
+  },
+  "api.response": {
+    "zh": "Bitget 响应格式无效",
+    "en": "Invalid Bitget response"
+  },
+  "api.fields": {
+    "zh": "Bitget 响应缺少所需字段",
+    "en": "Required fields missing from Bitget response"
+  },
+  "api.list": {
+    "zh": "Bitget 列表格式无效",
+    "en": "Invalid list in Bitget response"
+  },
+  "api.credentials": {
+    "zh": "请填写 API Key、Secret 和口令",
+    "en": "Enter your API key, secret and passphrase."
+  },
+  "api.unconfirmed": {
+    "zh": "交易所暂时未能确认请求",
+    "en": "The exchange could not confirm the request."
+  },
+  "api.noCode": {
+    "zh": "Bitget 响应缺少状态码",
+    "en": "Bitget response is missing its status code"
+  },
+  "api.error": {
+    "zh": "Bitget 返回错误 %{code}",
+    "en": "Bitget returned error %{code}"
+  },
+  "api.denied": {
+    "zh": "Bitget 拒绝访问 %{route}",
+    "en": "Bitget denied access to %{route}"
+  },
+  "api.managePermission": {
+    "zh": "Bitget 要求 UTA 账户管理读取或读写权限",
+    "en": "Bitget requires UTA account management read or write permission"
+  },
+  "api.reportedAccess": {
+    "zh": "\nBitget 返回的 Key 权限：%{reportedAccess}",
+    "en": "\nPermissions reported by Bitget: %{reportedAccess}"
+  },
+  "api.unknownPermissions": {
+    "zh": "无法识别 Bitget 返回的 API 权限，请重新验证",
+    "en": "Unrecognized Bitget API permissions. Verify the key again."
+  },
+  "api.candles": {
+    "zh": "K 线响应格式无效",
+    "en": "Invalid candlestick response"
+  },
+  "api.ledger": {
+    "zh": "资金流水格式无效",
+    "en": "Invalid account ledger response"
+  },
+  "api.settlement": {
+    "zh": "平仓流水缺少结算信息",
+    "en": "Missing settlement details for a closed trade"
+  },
+  "keychain.platform": {
+    "zh": "凭证保存需要 macOS 钥匙串",
+    "en": "Saving credentials requires macOS Keychain."
+  },
+  "keychain.readFailed": {
+    "zh": "读取钥匙串失败",
+    "en": "Could not read Keychain"
+  },
+  "keychain.invalid": {
+    "zh": "钥匙串凭证格式无效",
+    "en": "Invalid credentials in Keychain"
+  },
+  "keychain.incomplete": {
+    "zh": "请先填写完整凭证",
+    "en": "Enter all credentials first."
+  },
+  "keychain.writeFailed": {
+    "zh": "写入钥匙串失败",
+    "en": "Could not write to Keychain"
+  },
+  "keychain.removeFailed": {
+    "zh": "移除钥匙串凭证失败",
+    "en": "Could not remove credentials from Keychain"
+  },
+  "validation.decimal": {
+    "zh": "请输入有效的十进制数值",
+    "en": "Enter a valid decimal number."
+  },
+  "validation.qtyRange": {
+    "zh": "手数超出品种允许范围",
+    "en": "Quantity outside the permitted lot range"
+  },
+  "validation.qtyStep": {
+    "zh": "手数步长为 %{stepVolume}",
+    "en": "Lot step: %{stepVolume}"
+  },
+  "validation.suspended": {
+    "zh": "品种暂停交易",
+    "en": "Trading suspended for this instrument"
+  },
+  "validation.closeQty": {
+    "zh": "平仓手数超过持仓或为零",
+    "en": "Close quantity must be positive and cannot exceed the position."
+  },
+  "validation.remainingQty": {
+    "zh": "剩余持仓低于最小手数",
+    "en": "Remaining position is below the minimum lot size."
+  },
+  "validation.symbolMismatch": {
+    "zh": "品种与行情不匹配",
+    "en": "Instrument does not match the quote."
+  },
+  "validation.closeOnly": {
+    "zh": "该品种只允许平仓",
+    "en": "This instrument only allows closing positions."
+  },
+  "validation.stale": {
+    "zh": "报价已过期，请刷新行情",
+    "en": "Quote expired. Refresh quotes."
+  },
+  "validation.sideOrType": {
+    "zh": "订单方向或类型无效",
+    "en": "Invalid order side or type"
+  },
+  "validation.positiveQty": {
+    "zh": "委托手数必须大于零",
+    "en": "Order quantity must be greater than zero."
+  },
+  "validation.precision": {
+    "zh": "品种报价精度无效",
+    "en": "Invalid instrument price precision"
+  },
+  "validation.positivePrice": {
+    "zh": "价格必须大于零",
+    "en": "Price must be greater than zero."
+  },
+  "validation.priceStep": {
+    "zh": "价格须符合品种精度及最小变动 %{tickSize}",
+    "en": "Price must match the instrument precision and tick size of %{tickSize}."
+  },
+  "validation.bidAsk": {
+    "zh": "买卖报价无效",
+    "en": "Invalid bid or ask price"
+  },
+  "validation.marketPrice": {
+    "zh": "市价单无需指定价格",
+    "en": "Market orders do not take a price."
+  },
+  "validation.stops": {
+    "zh": "止盈止损方向或最小距离无效",
+    "en": "Check the direction and minimum distance of your take-profit and stop-loss prices."
+  },
+  "validation.historyPage": {
+    "zh": "历史订单分页参数无效",
+    "en": "Invalid order history page"
+  },
+  "validation.historyRange": {
+    "zh": "历史订单可查近 90 天，每次最多 30 天",
+    "en": "Request up to 30 days at a time within the last 90 days."
+  },
+  "trade.busy": {
+    "zh": "正在处理上一笔操作",
+    "en": "The previous request is still processing."
+  },
+  "trade.missingInstrument": {
+    "zh": "账户品种不存在",
+    "en": "Instrument unavailable for this account"
+  },
+  "trade.noQuote": {
+    "zh": "暂无该品种报价",
+    "en": "No quote for this instrument"
+  },
+  "trade.missingOrder": {
+    "zh": "缺少待撤订单",
+    "en": "Missing order to cancel"
+  },
+  "trade.orderGone": {
+    "zh": "当前品种找不到待撤订单，请刷新",
+    "en": "Order not found for this symbol. Refresh orders."
+  },
+  "trade.positionGone": {
+    "zh": "持仓已不存在，请刷新",
+    "en": "Position no longer exists. Refresh positions."
+  },
+  "connection.loaded": {
+    "zh": "已载入保存的凭证",
+    "en": "Saved credentials loaded"
+  },
+  "connection.noCredentials": {
+    "zh": "此账户尚未保存凭证",
+    "en": "No saved credentials for this account"
+  },
+  "connection.changed": {
+    "zh": "已保存的账户凭证已变更或移除，请重新连接",
+    "en": "Saved credentials changed or were removed. Reconnect your account."
+  },
+  "connection.restoreFailed": {
+    "zh": "恢复账户连接失败",
+    "en": "Could not restore the account connection"
+  },
+  "keychain.removed": {
+    "zh": "已从 macOS 钥匙串移除保存的凭证",
+    "en": "Saved credentials removed from macOS Keychain"
+  },
+  "connection.required": {
+    "zh": "请完整填写 API Key、Secret Key 和 Passphrase",
+    "en": "Enter your API Key, Secret Key and Passphrase."
+  },
+  "keychain.saveFailed": {
+    "zh": "凭证未能保存到 macOS 钥匙串",
+    "en": "Could not save credentials to macOS Keychain"
+  },
+  "connection.failed": {
+    "zh": "连接 Bitget 失败",
+    "en": "Could not connect to Bitget"
+  },
+  "connection.title": {
+    "zh": "账户连接",
+    "en": "Connect account"
+  },
+  "connection.scope": {
+    "zh": "实盘需要 UTA 交易读写权限。",
+    "en": "Live trading requires UTA read/write trading permission."
+  },
+  "common.close": {
+    "zh": "关闭",
+    "en": "Close"
+  },
+  "connection.close": {
+    "zh": "关闭账户设置",
+    "en": "Close account settings"
+  },
+  "connection.keyHint": {
+    "zh": "输入 Bitget UTA API Key",
+    "en": "Enter Bitget UTA API key"
+  },
+  "connection.secretHint": {
+    "zh": "输入 Secret Key（界面与日志均隐藏）",
+    "en": "Enter secret key (hidden on screen and in logs)"
+  },
+  "connection.passphraseHint": {
+    "zh": "输入 API Passphrase",
+    "en": "Enter API passphrase"
+  },
+  "connection.remember": {
+    "zh": "记住账户并自动连接",
+    "en": "Remember account and reconnect automatically"
+  },
+  "keychain.loadTip": {
+    "zh": "从 macOS 钥匙串读取凭证",
+    "en": "Load credentials from macOS Keychain"
+  },
+  "keychain.load": {
+    "zh": "读取钥匙串",
+    "en": "Load credentials"
+  },
+  "keychain.clearTip": {
+    "zh": "清除钥匙串中保存的凭证",
+    "en": "Remove saved credentials from Keychain"
+  },
+  "keychain.clear": {
+    "zh": "清除凭证",
+    "en": "Clear credentials"
+  },
+  "connection.wait": {
+    "zh": "请稍候…",
+    "en": "Please wait…"
+  },
+  "connection.verify": {
+    "zh": "验证并连接",
+    "en": "Verify and connect"
+  },
+  "account.title": {
+    "zh": "账户资金与持仓",
+    "en": "Funds and positions"
+  },
+  "account.overview": {
+    "zh": "单账户 CFD 资产概览",
+    "en": "CFD account overview"
+  },
+  "connection.settingsShortcut": {
+    "zh": "账户连接设置 (⌘K)",
+    "en": "Account settings (⌘K)"
+  },
+  "connection.settings": {
+    "zh": "账户连接设置",
+    "en": "Account settings"
+  },
+  "account.refresh": {
+    "zh": "刷新资产与持仓",
+    "en": "Refresh funds and positions"
+  },
+  "account.equity": {
+    "zh": "账户权益",
+    "en": "Account equity"
+  },
+  "account.unrealized": {
+    "zh": "浮动盈亏",
+    "en": "Unrealized P&L"
+  },
+  "account.balance": {
+    "zh": "账户余额",
+    "en": "Account balance"
+  },
+  "account.available": {
+    "zh": "可用保证金",
+    "en": "Available margin"
+  },
+  "account.used": {
+    "zh": "已用保证金",
+    "en": "Used margin"
+  },
+  "account.marginUsage": {
+    "zh": "保证金占用率",
+    "en": "Margin utilization"
+  },
+  "account.noFunds": {
+    "zh": "CFD 资金详情暂不可用",
+    "en": "CFD fund details unavailable"
+  },
+  "account.retryFunds": {
+    "zh": "重试读取资金",
+    "en": "Reload funds"
+  },
+  "common.retry": {
+    "zh": "重试",
+    "en": "Retry"
+  },
+  "account.allPositions": {
+    "zh": "全部持仓",
+    "en": "All positions"
+  },
+  "account.closeInfo": {
+    "zh": "按 positionId 区分，支持部分或全部市价平仓",
+    "en": "Close all or part of a position at market by position ID."
+  },
+  "account.noPositions": {
+    "zh": "当前暂无持仓",
+    "en": "No open positions"
+  },
+  "account.emptyHint": {
+    "zh": "前往「行情」页面提交市价单或成交限价单后，持仓会在此实时展示。",
+    "en": "Filled orders from the Market tab appear here as positions."
+  },
+  "position.id": {
+    "zh": "持仓编号",
+    "en": "Position ID"
+  },
+  "market.symbolCode": {
+    "zh": "品种代码",
+    "en": "Symbol"
+  },
+  "order.side": {
+    "zh": "方向",
+    "en": "Side"
+  },
+  "position.size": {
+    "zh": "持仓手数",
+    "en": "Size (lots)"
+  },
+  "position.entryPrice": {
+    "zh": "开仓均价",
+    "en": "Avg. entry price"
+  },
+  "common.actions": {
+    "zh": "操作",
+    "en": "Actions"
+  },
+  "market.goToSymbol": {
+    "zh": "跳转到 %{symbol} 行情",
+    "en": "View %{symbol} quotes"
+  },
+  "side.long": {
+    "zh": "多头",
+    "en": "Long"
+  },
+  "side.short": {
+    "zh": "空头",
+    "en": "Short"
+  },
+  "unit.lots": {
+    "zh": "手",
+    "en": "lots"
+  },
+  "position.closeById": {
+    "zh": "平仓 %{positionId}",
+    "en": "Close position %{positionId}"
+  },
+  "position.close": {
+    "zh": "平仓",
+    "en": "Close"
+  },
+  "position.permission": {
+    "zh": "缺少读取持仓权限",
+    "en": "Missing permission to read positions"
+  },
+  "position.loadFailed": {
+    "zh": "持仓列表读取失败",
+    "en": "Could not load positions"
+  },
+  "position.retry": {
+    "zh": "重试读取持仓",
+    "en": "Reload positions"
+  },
+  "chart.interval": {
+    "zh": "K线周期 %{iv}",
+    "en": "Candle interval %{iv}"
+  },
+  "chart.orderQty": {
+    "zh": "图表委托手数",
+    "en": "Chart order size in lots"
+  },
+  "chart.buyAt": {
+    "zh": "买 %{price}",
+    "en": "Buy at %{price}"
+  },
+  "chart.sellAt": {
+    "zh": "卖 %{price}",
+    "en": "Sell at %{price}"
+  },
+  "order.marketPrice": {
+    "zh": "市价",
+    "en": "Market"
+  },
+  "chart.clearPrice": {
+    "zh": "清除选价",
+    "en": "Clear selected price"
+  },
+  "chart.exitFullscreen": {
+    "zh": "退出全屏",
+    "en": "Exit full screen"
+  },
+  "chart.fullscreen": {
+    "zh": "全屏",
+    "en": "Full screen"
+  },
+  "chart.waiting": {
+    "zh": "等待 K 线...",
+    "en": "Waiting for candles…"
+  },
+  "chart.open": {
+    "zh": "开",
+    "en": "O"
+  },
+  "chart.high": {
+    "zh": "高",
+    "en": "H"
+  },
+  "chart.low": {
+    "zh": "低",
+    "en": "L"
+  },
+  "chart.close": {
+    "zh": "收",
+    "en": "C"
+  },
+  "common.refreshing": {
+    "zh": "刷新中",
+    "en": "Refreshing"
+  },
+  "chart.barCount": {
+    "zh": "%{visible}/%{total}根",
+    "en": "%{visible}/%{total} bars"
+  },
+  "chart.tapRetry": {
+    "zh": " · 点击重试",
+    "en": " · Tap to retry"
+  },
+  "chart.loadingHistory": {
+    "zh": "正在加载历史…",
+    "en": "Loading history…"
+  },
+  "chart.oldest": {
+    "zh": "已到最早行情",
+    "en": "Start of price history"
+  },
+  "chart.loading": {
+    "zh": "正在加载 K 线...",
+    "en": "Loading candles…"
+  },
+  "chart.empty": {
+    "zh": "暂无 K 线数据",
+    "en": "No candles available"
+  },
+  "chart.accessibility": {
+    "zh": "K线图，点击选择限价，拖动平移，滚轮缩放",
+    "en": "Candlestick chart. Click to select a limit price, drag to pan and scroll to zoom."
+  },
+  "chart.retry": {
+    "zh": "重试加载 K 线",
+    "en": "Reload candles"
+  },
+  "position.long": {
+    "zh": "多",
+    "en": "Long"
+  },
+  "position.short": {
+    "zh": "空",
+    "en": "Short"
+  },
+  "closed.failed": {
+    "zh": "平仓记录读取失败",
+    "en": "Could not load closed trades"
+  },
+  "closed.netPnl": {
+    "zh": "近 30 天 · 已实现净盈亏（USD）",
+    "en": "Last 30 days · Realized net P&L (USD)"
+  },
+  "closed.refresh": {
+    "zh": "刷新平仓记录",
+    "en": "Refresh closed trades"
+  },
+  "common.refresh": {
+    "zh": "刷新",
+    "en": "Refresh"
+  },
+  "closed.emptyPage": {
+    "zh": "本页暂无平仓记录",
+    "en": "No closed trades on this page"
+  },
+  "closed.empty": {
+    "zh": "暂无平仓记录",
+    "en": "No closed trades"
+  },
+  "common.loading": {
+    "zh": "正在读取…",
+    "en": "Loading…"
+  },
+  "common.more": {
+    "zh": "加载更多",
+    "en": "Load more"
+  },
+  "confirm.order": {
+    "zh": "确认提交 CFD 订单",
+    "en": "Confirm CFD order"
+  },
+  "confirm.review": {
+    "zh": "请核对品种、方向、手数与价格。",
+    "en": "Review the symbol, side, size and price."
+  },
+  "order.symbol": {
+    "zh": "品种",
+    "en": "Symbol"
+  },
+  "order.buyLong": {
+    "zh": "买入 / 做多",
+    "en": "Buy / Long"
+  },
+  "order.sellShort": {
+    "zh": "卖出 / 做空",
+    "en": "Sell / Short"
+  },
+  "order.type": {
+    "zh": "类型",
+    "en": "Type"
+  },
+  "order.market": {
+    "zh": "市价单",
+    "en": "Market order"
+  },
+  "order.limit": {
+    "zh": "限价单",
+    "en": "Limit order"
+  },
+  "order.quantity": {
+    "zh": "委托数量",
+    "en": "Order size"
+  },
+  "order.price": {
+    "zh": "委托价格",
+    "en": "Order price"
+  },
+  "order.marketReference": {
+    "zh": "市价 (参考 %{price})",
+    "en": "Market (reference %{price})"
+  },
+  "order.stops": {
+    "zh": "止盈 / 止损",
+    "en": "Take profit / Stop loss"
+  },
+  "common.cancel": {
+    "zh": "取消",
+    "en": "Cancel"
+  },
+  "order.submitting": {
+    "zh": "正在提交...",
+    "en": "Submitting…"
+  },
+  "order.confirmBuy": {
+    "zh": "确认买入",
+    "en": "Confirm buy"
+  },
+  "order.confirmSell": {
+    "zh": "确认卖出",
+    "en": "Confirm sell"
+  },
+  "cancel.title": {
+    "zh": "确认撤销挂单",
+    "en": "Cancel open order?"
+  },
+  "cancel.hint": {
+    "zh": "按交易所订单号执行单笔撤单；若此时已成交将返回最新状态。",
+    "en": "Cancel this exchange order by ID. If it has already filled, its latest status will appear."
+  },
+  "order.id": {
+    "zh": "订单号",
+    "en": "Order ID"
+  },
+  "order.requestId": {
+    "zh": "请求号",
+    "en": "Request ID"
+  },
+  "order.details": {
+    "zh": "委托详情",
+    "en": "Order details"
+  },
+  "side.buy": {
+    "zh": "买入",
+    "en": "Buy"
+  },
+  "side.sell": {
+    "zh": "卖出",
+    "en": "Sell"
+  },
+  "order.lotsAt": {
+    "zh": "手 @",
+    "en": "lots @"
+  },
+  "cancel.keep": {
+    "zh": "暂不撤单",
+    "en": "Keep order"
+  },
+  "cancel.pending": {
+    "zh": "撤单中...",
+    "en": "Canceling…"
+  },
+  "cancel.confirm": {
+    "zh": "确认撤单",
+    "en": "Confirm cancellation"
+  },
+  "close.enterQty": {
+    "zh": "请输入平仓手数",
+    "en": "Enter the quantity to close."
+  },
+  "close.invalid": {
+    "zh": "平仓参数无效",
+    "en": "Invalid close parameters"
+  },
+  "close.fullEstimate": {
+    "zh": "预计剩余：0 手（全部平仓）",
+    "en": "Remaining: 0 lots (full close)"
+  },
+  "close.partialEstimate": {
+    "zh": "预计剩余：%{remaining} 手（部分平仓）",
+    "en": "Remaining: %{remaining} lots (partial close)"
+  },
+  "close.market": {
+    "zh": "市价平仓",
+    "en": "Close at market"
+  },
+  "close.hint": {
+    "zh": "按持仓编号提交市价平仓，支持部分或全部平仓。",
+    "en": "Close all or part of this position at market using its position ID."
+  },
+  "position.symbolSide": {
+    "zh": "品种 / 方向",
+    "en": "Symbol / Side"
+  },
+  "position.sizeEntry": {
+    "zh": "持仓 / 开仓价",
+    "en": "Size / Entry price"
+  },
+  "close.quantity": {
+    "zh": "平仓手数",
+    "en": "Lots to close"
+  },
+  "common.min": {
+    "zh": "最小",
+    "en": "Min."
+  },
+  "common.step": {
+    "zh": "· 步长",
+    "en": "· Step"
+  },
+  "close.placeholder": {
+    "zh": "输入平仓手数",
+    "en": "Enter lots to close"
+  },
+  "common.all": {
+    "zh": "全部",
+    "en": "All"
+  },
+  "close.pending": {
+    "zh": "平仓中...",
+    "en": "Closing…"
+  },
+  "close.confirm": {
+    "zh": "确认平仓",
+    "en": "Confirm close"
+  },
+  "market.selectValid": {
+    "zh": "请选择有效品种",
+    "en": "Select a valid instrument."
+  },
+  "market.refreshMissing": {
+    "zh": "暂无该品种报价，请刷新行情",
+    "en": "No quote for this instrument. Refresh quotes."
+  },
+  "order.incomplete": {
+    "zh": "请输入完整下单信息",
+    "en": "Complete the order details."
+  },
+  "order.enterQty": {
+    "zh": "请输入委托手数",
+    "en": "Enter the order size in lots."
+  },
+  "order.enterLimit": {
+    "zh": "限价单请输入委托价格",
+    "en": "Enter a price for the limit order."
+  },
+  "order.invalid": {
+    "zh": "下单参数无效",
+    "en": "Invalid order parameters"
+  },
+  "market.categoryLabel": {
+    "zh": "%{category}分类",
+    "en": "%{category} category"
+  },
+  "market.addFavorite": {
+    "zh": "点击品种名称旁的星标加入自选",
+    "en": "Select the star beside a symbol to add it to favorites."
+  },
+  "market.emptyCategory": {
+    "zh": "该分类暂无品种",
+    "en": "No instruments in this category"
+  },
+  "market.selectNamed": {
+    "zh": "选择品种 %{symbol}",
+    "en": "Select %{symbol}"
+  },
+  "market.selectQuote": {
+    "zh": "选择行情品种",
+    "en": "Select chart symbol"
+  },
+  "market.unselected": {
+    "zh": "未选择",
+    "en": "None selected"
+  },
+  "market.favorite": {
+    "zh": "自选品种",
+    "en": "Favorite symbol"
+  },
+  "quote.bid": {
+    "zh": "卖出价",
+    "en": "Bid"
+  },
+  "quote.ask": {
+    "zh": "买入价",
+    "en": "Ask"
+  },
+  "quote.spread": {
+    "zh": "点差",
+    "en": "Spread"
+  },
+  "quote.highLow": {
+    "zh": "24h 高 / 低",
+    "en": "24h high / low"
+  },
+  "quote.change": {
+    "zh": "24h 涨跌",
+    "en": "24h change"
+  },
+  "quote.offline": {
+    "zh": "断网 · 行情已过期",
+    "en": "Offline · Quote expired"
+  },
+  "quote.stale": {
+    "zh": "报价已过期 · 请刷新",
+    "en": "Quote expired · Refresh"
+  },
+  "quote.retry": {
+    "zh": "重试获取行情",
+    "en": "Reload quotes"
+  },
+  "chart.noFillTimes": {
+    "zh": "CFD 历史订单未提供逐笔成交时间，实盘图暂缺成交标记。",
+    "en": "CFD order history omits individual fill times, so fills cannot be plotted."
+  },
+  "activity.positions": {
+    "zh": "持仓",
+    "en": "Positions"
+  },
+  "activity.orders": {
+    "zh": "当前挂单",
+    "en": "Open orders"
+  },
+  "activity.closed": {
+    "zh": "已平仓",
+    "en": "Closed"
+  },
+  "activity.symbolOnly": {
+    "zh": "仅当前品种",
+    "en": "Current symbol only"
+  },
+  "activity.orderHistory": {
+    "zh": "查看订单记录",
+    "en": "View order history"
+  },
+  "activity.expand": {
+    "zh": "展开面板",
+    "en": "Expand panel"
+  },
+  "activity.collapse": {
+    "zh": "收起面板",
+    "en": "Collapse panel"
+  },
+  "orders.noneOpen": {
+    "zh": "当前品种暂无挂单",
+    "en": "No open orders for this symbol"
+  },
+  "order.buyLimit": {
+    "zh": "买入限价",
+    "en": "Buy limit"
+  },
+  "order.sellLimit": {
+    "zh": "卖出限价",
+    "en": "Sell limit"
+  },
+  "cancel.open": {
+    "zh": "撤销挂单",
+    "en": "Cancel open order"
+  },
+  "cancel.byId": {
+    "zh": "撤单 %{orderId}",
+    "en": "Cancel order %{orderId}"
+  },
+  "cancel.action": {
+    "zh": "撤单",
+    "en": "Cancel"
+  },
+  "position.noneForSymbol": {
+    "zh": "当前品种暂无持仓",
+    "en": "No positions for this symbol"
+  },
+  "position.none": {
+    "zh": "暂无持仓",
+    "en": "No positions"
+  },
+  "position.entry": {
+    "zh": "开仓",
+    "en": "Entry"
+  },
+  "activity.resize": {
+    "zh": "调整仓位面板高度",
+    "en": "Resize positions panel height"
+  },
+  "order.ticket": {
+    "zh": "下单",
+    "en": "Order ticket"
+  },
+  "order.buySide": {
+    "zh": "买入方向",
+    "en": "Buy side"
+  },
+  "order.sellSide": {
+    "zh": "卖出方向",
+    "en": "Sell side"
+  },
+  "order.tickSize": {
+    "zh": "步进",
+    "en": "Tick size"
+  },
+  "order.limitPlaceholder": {
+    "zh": "输入限价价格",
+    "en": "Enter limit price"
+  },
+  "order.bid": {
+    "zh": "卖价",
+    "en": "Bid"
+  },
+  "order.ask": {
+    "zh": "买价",
+    "en": "Ask"
+  },
+  "order.lots": {
+    "zh": "委托手数",
+    "en": "Order size (lots)"
+  },
+  "order.stepDown": {
+    "zh": "减少一个步长",
+    "en": "Decrease by one lot step"
+  },
+  "order.decrease": {
+    "zh": "减少手数",
+    "en": "Decrease order size"
+  },
+  "order.stepUp": {
+    "zh": "增加一个步长",
+    "en": "Increase by one lot step"
+  },
+  "order.increase": {
+    "zh": "增加手数",
+    "en": "Increase order size"
+  },
+  "unit.points": {
+    "zh": "点",
+    "en": "pts"
+  },
+  "order.takeProfit": {
+    "zh": "止盈 (TP)",
+    "en": "Take profit (TP)"
+  },
+  "common.optional": {
+    "zh": "可选",
+    "en": "Optional"
+  },
+  "order.stopLoss": {
+    "zh": "止损 (SL)",
+    "en": "Stop loss (SL)"
+  },
+  "order.contractSize": {
+    "zh": "合约乘数",
+    "en": "Contract size"
+  },
+  "order.submitBuy": {
+    "zh": "提交买单",
+    "en": "Submit buy order"
+  },
+  "order.submitSell": {
+    "zh": "提交卖单",
+    "en": "Submit sell order"
+  },
+  "order.marketBuy": {
+    "zh": "市价买入",
+    "en": "Buy at market"
+  },
+  "order.limitBuy": {
+    "zh": "提交限价买单",
+    "en": "Place buy limit"
+  },
+  "order.marketSell": {
+    "zh": "市价卖出",
+    "en": "Sell at market"
+  },
+  "order.limitSell": {
+    "zh": "提交限价卖单",
+    "en": "Place sell limit"
+  },
+  "market.resize": {
+    "zh": "调整行情面板宽度",
+    "en": "Resize market panels"
+  },
+  "market.select": {
+    "zh": "选择品种",
+    "en": "Select instrument"
+  },
+  "market.closeList": {
+    "zh": "关闭行情列表",
+    "en": "Close instrument list"
+  },
+  "market.search": {
+    "zh": "搜索代码或名称",
+    "en": "Search symbol or name"
+  },
+  "orders.refresh": {
+    "zh": "刷新订单",
+    "en": "Refresh orders"
+  },
+  "orders.emptyHint": {
+    "zh": "提交未立即成交的限价单后，会在此显示订单号 (orderId) 与请求号 (trxId)。",
+    "en": "Unfilled limit orders appear here with their order and request IDs."
+  },
+  "order.sideType": {
+    "zh": "方向 / 类型",
+    "en": "Side / Type"
+  },
+  "order.identifiers": {
+    "zh": "订单号 / 请求号",
+    "en": "Order ID / Request ID"
+  },
+  "order.limitPriceType": {
+    "zh": "限价",
+    "en": "Limit"
+  },
+  "cancel.openById": {
+    "zh": "撤销挂单 %{orderId}",
+    "en": "Cancel open order %{orderId}"
+  },
+  "orders.openPermission": {
+    "zh": "缺少读取挂单权限",
+    "en": "Missing permission to read open orders"
+  },
+  "orders.openFailed": {
+    "zh": "挂单列表读取失败",
+    "en": "Could not load open orders"
+  },
+  "orders.reloadOpen": {
+    "zh": "重新加载挂单",
+    "en": "Reload open orders"
+  },
+  "orders.history": {
+    "zh": "历史订单",
+    "en": "Order history"
+  },
+  "orders.lastDays": {
+    "zh": "近 %{days} 天",
+    "en": "Last %{days} days"
+  },
+  "orders.daysAgo": {
+    "zh": "%{start}–%{days} 天前",
+    "en": "%{start}–%{days} days ago"
+  },
+  "orders.noHistory": {
+    "zh": "当前时间范围内暂无历史订单",
+    "en": "No orders in this period"
+  },
+  "orders.goBack": {
+    "zh": "返回上一页",
+    "en": "Back one page"
+  },
+  "order.filledQty": {
+    "zh": "已成交 / 委托",
+    "en": "Filled / Ordered"
+  },
+  "common.price": {
+    "zh": "价格",
+    "en": "Price"
+  },
+  "common.status": {
+    "zh": "状态",
+    "en": "Status"
+  },
+  "page.previous": {
+    "zh": "上一页",
+    "en": "Previous page"
+  },
+  "page.next": {
+    "zh": "下一页",
+    "en": "Next page"
+  },
+  "orders.historyPermission": {
+    "zh": "缺少读取历史订单权限",
+    "en": "Missing permission to read order history"
+  },
+  "orders.historyFailed": {
+    "zh": "历史订单读取失败",
+    "en": "Could not load order history"
+  },
+  "orders.reloadHistory": {
+    "zh": "重新加载历史订单",
+    "en": "Reload order history"
+  },
+  "connection.connecting": {
+    "zh": "正在连接 Bitget",
+    "en": "Connecting to Bitget"
+  },
+  "market.favoriteSaveFailed": {
+    "zh": "未能保存自选品种",
+    "en": "Could not save favorites"
+  },
+  "quote.failed": {
+    "zh": "行情获取失败",
+    "en": "Could not load quotes"
+  },
+  "account.fundsFailed": {
+    "zh": "资金读取失败",
+    "en": "Could not read funds"
+  },
+  "account.positionsFailed": {
+    "zh": "持仓读取失败",
+    "en": "Could not read positions"
+  },
+  "orders.readFailed": {
+    "zh": "挂单读取失败",
+    "en": "Could not read open orders"
+  },
+  "order.failed": {
+    "zh": "下单失败",
+    "en": "Order placement failed"
+  },
+  "cancel.alreadyFilled": {
+    "zh": "订单 %{orderId} 已成交，无需撤单（%{summary}）",
+    "en": "Order %{orderId} has already filled (%{summary})."
+  },
+  "cancel.failed": {
+    "zh": "撤单失败",
+    "en": "Cancellation failed"
+  },
+  "close.failed": {
+    "zh": "平仓失败",
+    "en": "Could not close position"
+  },
+  "connection.sessionFailed": {
+    "zh": "初始化 CFD 会话失败",
+    "en": "Could not initialize CFD session"
+  },
+  "connection.manage": {
+    "zh": "点击切换账户或管理 API 凭证 (⌘K)",
+    "en": "Switch account or manage API credentials (⌘K)"
+  },
+  "connection.connected": {
+    "zh": "实盘账户 · 已连接",
+    "en": "Live account · Connected"
+  },
+  "nav.market": {
+    "zh": "行情交易",
+    "en": "Market"
+  },
+  "nav.marketShortcut": {
+    "zh": "行情交易 (⌘1)",
+    "en": "Market (⌘1)"
+  },
+  "nav.orders": {
+    "zh": "订单记录",
+    "en": "Orders"
+  },
+  "nav.ordersShortcut": {
+    "zh": "订单记录 (⌘2)",
+    "en": "Orders (⌘2)"
+  },
+  "nav.account": {
+    "zh": "账户与持仓",
+    "en": "Account"
+  },
+  "nav.accountShortcut": {
+    "zh": "账户与持仓 (⌘3)",
+    "en": "Account (⌘3)"
+  },
+  "account.equityShort": {
+    "zh": "权益",
+    "en": "Equity"
+  },
+  "account.availableShort": {
+    "zh": "可用",
+    "en": "Available"
+  },
+  "connection.offline": {
+    "zh": "已离线",
+    "en": "Offline"
+  },
+  "common.refreshShortcut": {
+    "zh": "刷新数据 (⌘R)",
+    "en": "Refresh data (⌘R)"
+  },
+  "common.refreshData": {
+    "zh": "刷新数据",
+    "en": "Refresh data"
+  },
+  "theme.light": {
+    "zh": "切换浅色主题",
+    "en": "Switch to light theme"
+  },
+  "theme.dark": {
+    "zh": "切换深色主题",
+    "en": "Switch to dark theme"
+  },
+  "theme.toggle": {
+    "zh": "切换深浅色主题",
+    "en": "Switch theme"
+  },
+  "quote.listFailed": {
+    "zh": "无法加载 CFD 报价列表",
+    "en": "Could not load CFD quotes"
+  },
+  "account.symbolsFailed": {
+    "zh": "无法加载 CFD 账户品种",
+    "en": "Could not load account instruments"
+  },
+  "connection.retry": {
+    "zh": "重试连接",
+    "en": "Reconnect"
+  },
+  "connection.check": {
+    "zh": "检查账户凭证",
+    "en": "Check credentials"
+  },
+  "notice.dismiss": {
+    "zh": "关闭提示",
+    "en": "Dismiss notification"
+  },
+  "chart.readFailed": {
+    "zh": "行情读取失败",
+    "en": "Could not read price history"
+  },
+  "quote.spreadPoints": {
+    "zh": "%{exact} (%{points} 点)",
+    "en": "%{exact} (%{points} pts)"
+  },
+  "category.favorites": {
+    "zh": "自选",
+    "en": "Favorites"
+  },
+  "category.metals": {
+    "zh": "金属",
+    "en": "Metals"
+  },
+  "category.indices": {
+    "zh": "指数",
+    "en": "Indices"
+  },
+  "category.energy": {
+    "zh": "能源",
+    "en": "Energy"
+  },
+  "category.agriculture": {
+    "zh": "农产品",
+    "en": "Agriculture"
+  },
+  "category.forex": {
+    "zh": "外汇",
+    "en": "Forex"
+  },
+  "symbol.gold": {
+    "zh": "现货黄金",
+    "en": "Spot gold"
+  },
+  "symbol.silver": {
+    "zh": "现货白银",
+    "en": "Spot silver"
+  },
+  "symbol.platinum": {
+    "zh": "现货铂金",
+    "en": "Spot platinum"
+  },
+  "symbol.palladium": {
+    "zh": "现货钯金",
+    "en": "Spot palladium"
+  },
+  "symbol.nasdaq": {
+    "zh": "纳斯达克100",
+    "en": "Nasdaq 100"
+  },
+  "symbol.sp500": {
+    "zh": "标普500",
+    "en": "S&P 500"
+  },
+  "symbol.dow": {
+    "zh": "道琼斯30",
+    "en": "Dow 30"
+  },
+  "symbol.dax": {
+    "zh": "德国DAX40",
+    "en": "DAX 40"
+  },
+  "symbol.ftse": {
+    "zh": "英国富时100",
+    "en": "FTSE 100"
+  },
+  "symbol.nikkei": {
+    "zh": "日经225",
+    "en": "Nikkei 225"
+  },
+  "symbol.hangSeng": {
+    "zh": "香港恒生50",
+    "en": "Hang Seng 50"
+  },
+  "symbol.eurUsd": {
+    "zh": "欧元/美元",
+    "en": "Euro / US dollar"
+  },
+  "symbol.gbpUsd": {
+    "zh": "英镑/美元",
+    "en": "Pound / US dollar"
+  },
+  "symbol.usdJpy": {
+    "zh": "美元/日元",
+    "en": "US dollar / Yen"
+  },
+  "symbol.audUsd": {
+    "zh": "澳元/美元",
+    "en": "Australian dollar / US dollar"
+  },
+  "symbol.usdCad": {
+    "zh": "美元/加元",
+    "en": "US dollar / Canadian dollar"
+  },
+  "symbol.usdChf": {
+    "zh": "美元/瑞郎",
+    "en": "US dollar / Swiss franc"
+  },
+  "symbol.nzdUsd": {
+    "zh": "纽元/美元",
+    "en": "New Zealand dollar / US dollar"
+  },
+  "symbol.eurGbp": {
+    "zh": "欧元/英镑",
+    "en": "Euro / Pound"
+  },
+  "symbol.eurJpy": {
+    "zh": "欧元/日元",
+    "en": "Euro / Yen"
+  },
+  "symbol.gbpJpy": {
+    "zh": "英镑/日元",
+    "en": "Pound / Yen"
+  },
+  "symbol.wti": {
+    "zh": "美国原油",
+    "en": "WTI crude oil"
+  },
+  "symbol.brent": {
+    "zh": "布伦特原油",
+    "en": "Brent crude oil"
+  },
+  "symbol.naturalGas": {
+    "zh": "天然气",
+    "en": "Natural gas"
+  },
+  "market.tradable": {
+    "zh": "可交易",
+    "en": "Tradable"
+  },
+  "market.closeOnly": {
+    "zh": "仅限平仓",
+    "en": "Close only"
+  },
+  "market.suspended": {
+    "zh": "暂停交易",
+    "en": "Suspended"
+  },
+  "status.open": {
+    "zh": "已挂单",
+    "en": "Open"
+  },
+  "status.filled": {
+    "zh": "已成交",
+    "en": "Filled"
+  },
+  "status.partial": {
+    "zh": "部分成交",
+    "en": "Partially filled"
+  },
+  "status.cancelled": {
+    "zh": "已撤销",
+    "en": "Canceled"
+  },
+  "status.reduced": {
+    "zh": "已减仓",
+    "en": "Reduced"
+  },
+  "status.submitted": {
+    "zh": "已提交",
+    "en": "Submitted"
+  },
+  "status.unconfirmed": {
+    "zh": "未收到确认，请查看订单和持仓",
+    "en": "Unconfirmed. Check orders and positions."
+  },
+  "trade.remaining": {
+    "zh": "剩余 %{remainingQty} 手",
+    "en": "%{remainingQty} lots remaining"
+  },
+  "trade.orderId": {
+    "zh": "订单号 %{orderId}",
+    "en": "Order ID %{orderId}"
+  },
+  "trade.requestId": {
+    "zh": "请求号 %{trxId}",
+    "en": "Request ID %{trxId}"
+  },
+  "trade.positionId": {
+    "zh": "持仓 %{positionId}",
+    "en": "Position %{positionId}"
+  },
+  "page.summary": {
+    "zh": "第 %{page} 页 · 本页 %{count} 条",
+    "en": "Page %{page} · %{count} orders"
+  },
+  "orders.symbolHint": {
+    "zh": "品种 %{symbol} · 支持单笔按 orderId 撤单",
+    "en": "%{symbol} · Cancel individual orders by order ID"
+  },
+  "chart.failed": {
+    "zh": "K 线加载失败：%{error}",
+    "en": "Could not load candles: %{error}"
+  },
+  "quote.error": {
+    "zh": "行情更新异常：%{error}",
+    "en": "Quote update failed: %{error}"
+  },
+  "language.label": {
+    "zh": "语言",
+    "en": "Language"
+  },
+  "language.system": {
+    "zh": "跟随系统",
+    "en": "System default"
+  },
+  "language.saveFailed": {
+    "zh": "未能保存语言设置",
+    "en": "Could not save language preference"
+  }
+}
