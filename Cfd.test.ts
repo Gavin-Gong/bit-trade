@@ -1,0 +1,183 @@
+import { expect, open, test } from "nsh/test";
+import { createDemoSession } from "./cfd";
+import { liveApi, signature } from "./cfd/bitget";
+import { demoApi } from "./cfd/demo";
+import { BitgetError, checkHistory, validateOrder } from "./cfd/model";
+import type { PlaceOrder, HistoricalOrder } from "./cfd/model";
+import { CfdSession } from "./cfd/session";
+import type { PendingTrade } from "./cfd/session";
+
+const symbol = "XAUUSD.s";
+const buy: PlaceOrder = { symbol, side: "buy", orderType: "market", qty: "0.30" };
+const credentials = { apiKey: "fixture-key", secret: "fixture-secret", passphrase: "fixture-pass" };
+function fixture() {
+  let saved = "null";
+  const journal = { read: async (): Promise<PendingTrade | null> => JSON.parse(saved), write: async (p: PendingTrade | null) => { saved = JSON.stringify(p); } };
+  const api = demoApi();
+  return { api, journal, session: new CfdSession(api, journal) };
+}
+
+test("signs the exact GET query and POST body using independent fixed vectors", () => {
+  expect(signature(credentials.secret, "1700000000000", "GET", "/api/v3/cfd/market/tickers?symbol=XAUUSD.pro")).toBe("aTK8CZMhasGLoo1l7c6G8dym/KfTeF9M38ZyFnet15g=");
+  expect(signature(credentials.secret, "1700000000000", "POST", "/api/v3/cfd/trade/place-order", '{"symbol":"XAUUSD.s","orderType":"market","side":"buy","qty":"0.10"}')).toBe("lMHt3UHCQP0UgelZJgiv99tOjH7K11MPLfzd9A6uFP0=");
+});
+
+test("preserves suffixes, sends documented keys, sorts candles and coalesces fund reads", async () => {
+  const paths: string[] = [], bodies: unknown[] = [];
+  const api = liveApi(credentials, async (url, init) => {
+    const path = String(url).replace("https://api.bitget.com", "");
+    paths.push(path);
+    const headers = init!.headers as Record<string, string>;
+    expect(headers["ACCESS-SIGN"]).toBe(signature(credentials.secret, headers["ACCESS-TIMESTAMP"], init!.method!, path, String(init!.body ?? "")));
+    if (init!.body) bodies.push(JSON.parse(String(init!.body)));
+    let data: unknown = null;
+    if (path.includes("history-candlestick")) data = [["200", "2", "3", "1", "2"], ["100", "2", "3", "1", "2"]];
+    if (path.includes("fund-detail")) data = await demoApi().funds();
+    if (path.includes("place-order")) data = { trxId: "12345678901234567890" };
+    if (path.includes("history-order")) data = { list: [] };
+    return new Response(JSON.stringify({ code: "00000", data }));
+  });
+  expect((await api.candles("XAUUSD.pro", "1h", "sell"))[0][0]).toBe("100");
+  expect(paths[0]).toContain("interval=1h&limit=100&side=sell&symbol=XAUUSD.pro");
+  await Promise.all([api.funds(), api.funds()]);
+  expect(paths.filter(p => p.includes("fund-detail")).length).toBe(1);
+  expect((await api.place(buy)).trxId).toBe("12345678901234567890");
+  await api.cancel("019");
+  await api.close("091", "0.10");
+  await api.history(symbol, { cursor: "019", pageNo: 2 });
+  expect(bodies).toEqual([buy, {orderId: "019"}, {positionId: "091", qty: "0.10"}]);
+  expect(paths[paths.length - 1]).toContain("cursor=019");
+});
+
+test("limit order is visible, reserves margin and cancels by exchange order ID", async () => {
+  const session = createDemoSession();
+  const initial = await session.funds();
+  const result = await session.place({ ...buy, orderType: "limit", price: "2600.00" });
+  expect(result.status).toBe("open");
+  expect((await session.orders(symbol))[0].trxId).toBe(result.trxId);
+  expect((await session.funds()).marginFree).toBe("9220");
+  expect((await session.cancel(symbol, result.orderId!)).status).toBe("cancelled");
+  expect(await session.orders(symbol)).toEqual([]);
+  expect((await session.history(symbol))[0].status).toBe("cancelled");
+  expect(await session.funds()).toEqual(initial);
+});
+
+test("market fill, partial close and final close update the selected position and USD account", async () => {
+  const { session } = fixture();
+  expect((await session.place(buy)).status).toBe("filled");
+  const id = (await session.positions())[0].positionId;
+  expect((await session.funds()).pnl).toBe("-3");
+  expect((await session.close(id, "0.10")).remainingQty).toBe("0.2");
+  expect((await session.positions())[0].qty).toBe("0.2");
+  await expect(session.close(id, "0.21")).rejects.toThrow("超过持仓");
+  expect((await session.close(id, "0.20")).status).toBe("closed");
+  expect(await session.positions()).toEqual([]);
+  expect((await session.funds()).balance).toBe("9997");
+  expect((await session.history(symbol)).length).toBe(3);
+});
+
+test("enforces instrument rules using exact decimals and rejects stale quotes", async () => {
+  const api = demoApi(), [rule] = await api.instruments(), [ticker] = await api.tickers(symbol);
+  const valid = { ...buy, takeProfit: "2621.00", stopLoss: "2620.40" };
+  validateOrder(valid, rule, ticker);
+  expect(() => validateOrder({ ...valid, qty: "0.3000000000000000001" }, rule, ticker)).toThrow("步长");
+  expect(() => validateOrder({ ...valid, qty: "100.01" }, rule, ticker)).toThrow("范围");
+  expect(() => validateOrder({ ...valid, stopLoss: "2620.41" }, rule, ticker)).toThrow("最小距离");
+  expect(() => validateOrder({ ...valid, takeProfit: "2621.001" }, rule, ticker)).toThrow("最小变动");
+  expect(() => validateOrder(valid, { ...rule, enable: "1" }, ticker)).toThrow("只允许平仓");
+  expect(() => validateOrder(valid, rule, { ...ticker, quoteTime: "100" })).toThrow("过期");
+  expect(() => checkHistory({ startTime: 0 }, Date.now())).toThrow("90 天");
+  expect(() => checkHistory({ pageNo: 2 }, Date.now())).toThrow("分页");
+});
+
+test("a double click and restart after transport timeout issue only one write", async () => {
+  const { session, api, journal } = fixture();
+  let writes = 0;
+  const place = api.place;
+  api.place = async order => { writes++; await place(order); throw new Error("timeout"); };
+  const first = session.place(buy);
+  await expect(session.place(buy)).rejects.toThrow("正在处理");
+  expect((await first).status).toBe("pending_review");
+  const restored = new CfdSession(api, journal);
+  expect((await restored.pending())?.order).toEqual(buy);
+  expect((await restored.reconcile())?.status).toBe("pending_review");
+  expect((await restored.history(symbol)).length).toBe(1);
+  await expect(restored.place(buy)).rejects.toThrow("先核对");
+  expect(writes).toBe(1);
+  await restored.acknowledgeReview();
+  expect(await restored.pending()).toBe(null);
+});
+
+test("reconciles an acknowledged trade after a read outage and recognizes partial execution", async () => {
+  const { session, api, journal } = fixture();
+  const history = api.history;
+  api.history = async () => { throw new Error("offline"); };
+  expect((await session.place(buy)).status).toBe("pending_review");
+  expect((await session.pending())?.trxId).toBe("T1001");
+  api.history = async s => (await history(s)).map((o): HistoricalOrder => ({ ...o, status: "partially_filled", cumExecQty: "0.10" }));
+  expect((await new CfdSession(api, journal).reconcile())?.status).toBe("partially_filled");
+  expect(await session.pending()).toBe(null);
+});
+
+test("reports the actual fill when cancellation loses the race", async () => {
+  const { api, session } = fixture();
+  const placed = await session.place({ ...buy, orderType: "limit", price: "2600" });
+  const [order] = await session.orders(symbol);
+  await expect(session.cancel("EURUSD.s", placed.orderId!)).rejects.toThrow("当前品种");
+  api.cancel = async () => {
+    api.orders = async () => [];
+    api.history = async () => [{ ...order, status: "filled", cumExecQty: order.qty }];
+    throw new BitgetError("order_gone", "挂单已不存在", true);
+  };
+  expect((await session.cancel(symbol, placed.orderId!)).status).toBe("filled");
+});
+
+test("distinguishes rejected requests from uncertain writes and retains the latter", async () => {
+  for (const code of ["40008", "40009", "25620", "429", "25001"]) {
+    const { api, session } = fixture();
+    const remote = liveApi(credentials, async () => new Response(JSON.stringify({ code }), { status: code === "429" ? 429 : 200 }));
+    api.place = remote.place;
+    if (code === "25001") {
+      expect((await session.place(buy)).status).toBe("pending_review");
+      expect((await session.pending())?.kind).toBe("place");
+    } else {
+      await expect(session.place(buy)).rejects.toMatchObject({ code });
+      expect(await session.pending()).toBe(null);
+    }
+  }
+});
+
+test("the native client persists intent across app launches after a lost POST response", async () => {
+  const base = "https://api.bitget.com/api/v3/cfd/";
+  const demo = demoApi();
+  const network = {
+    [base + "account/instruments"]: { body: { code: "00000", data: await demo.instruments() } },
+    [base + "market/tickers?symbol=XAUUSD.s"]: { body: { code: "00000", data: await demo.tickers(symbol) } },
+    ["POST " + base + "trade/place-order"]: { error: "connection lost" },
+  };
+  const entry = "./tests/fixtures/LiveSession.tsx";
+  const app = await open(entry, { network });
+  await app.press("Submit fixture");
+  await app.waitFor("pending_review");
+  expect(app.requests().filter(r => r.method === "POST").length).toBe(1);
+  const stored = app.storage();
+  expect(Object.keys(stored).length).toBe(1);
+  expect(JSON.parse(Object.values(stored)[0]).order).toEqual(buy);
+  expect(JSON.stringify(stored)).not.toContain("fixture-");
+  const reopened = await open(entry, { storage: stored, network });
+  await reopened.press("Submit fixture");
+  await reopened.waitFor("Error: 请先核对上一笔交易");
+  expect(reopened.requests().length).toBe(0);
+});
+
+test("ambiguous close remains pending until the requested remaining quantity is observed", async () => {
+  const { session, api } = fixture();
+  await session.place(buy);
+  const position = (await session.positions())[0];
+  const close = api.close;
+  api.close = async () => { throw new BitgetError("25001", "timeout", true); };
+  expect((await session.close(position.positionId, "0.10")).status).toBe("pending_review");
+  expect((await session.reconcile())?.status).toBe("pending_review");
+  await close(position.positionId, "0.10");
+  expect((await session.reconcile())?.remainingQty).toBe("0.2");
+});

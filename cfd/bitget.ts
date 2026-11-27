@@ -1,0 +1,82 @@
+import { createHmac } from "crypto";
+import { BitgetError, checkHistory } from "./model";
+import type { Candle, CfdApi, Credentials, Funds, HistoricalOrder, Instrument, Order, Position, Ticker } from "./model";
+
+export function signature(secret: string, timestamp: string, method: string, path: string, body = "") {
+  return createHmac("sha256", secret).update(timestamp + method + path + body).digest("base64");
+}
+const messages: Record<string, string> = {
+  "40006": "API Key 无效", "40009": "API 签名错误", "40012": "API 口令错误", "40036": "API 口令错误",
+  "40005": "请求时间戳无效", "40008": "请求时间已过期，请校准系统时钟", "40014": "API 权限不足",
+  "25620": "账户权限不足", "403": "账户或网络访问受限", "429": "请求过于频繁，请稍后刷新",
+};
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Bitget 响应格式无效");
+  return value as Record<string, unknown>;
+}
+function row<T>(value: unknown, keys: string[]): T {
+  const result = record(value);
+  if (!keys.every(key => typeof result[key] === "string")) throw new Error("Bitget 响应缺少所需字段");
+  return result as T;
+}
+function rows<T>(value: unknown, keys: string[]): T[] {
+  if (!Array.isArray(value)) throw new Error("Bitget 列表格式无效");
+  return value.map(item => row<T>(item, keys));
+}
+const orderKeys = ["orderId", "trxId", "symbol", "orderType", "side", "qty", "price"];
+export function liveApi(credentials: Credentials, send: typeof fetch = fetch): CfdApi {
+  if (![credentials.apiKey, credentials.secret, credentials.passphrase].every(v => typeof v === "string" && v.length > 0)) throw new Error("请填写 API Key、Secret 和口令");
+  const next = new Map<string, number>();
+  const reads = new Map<string, Promise<unknown>>();
+  async function request(endpoint: string, query: Record<string, string | number | undefined> = {}, data?: object) {
+    const params = Object.entries(query).filter(([,v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : 1)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`).join("&");
+    const path = "/api/v3/cfd/" + endpoint + (params ? "?" + params : "");
+    const method = data ? "POST" : "GET", body = data ? JSON.stringify(data) : "";
+    const active = reads.get(path);
+    if (!data && active) return active;
+    async function perform() {
+      const now = Date.now(), at = Math.max(now, next.get(endpoint) ?? 0);
+      next.set(endpoint, at + (["account/fund-detail", "trade/place-order", "trade/cancel-order"].includes(endpoint) ? 1000 : 100));
+      if (at > now) await new Promise(resolve => setTimeout(resolve, at - now));
+      const stamp = String(Date.now());
+      const response = await send("https://api.bitget.com" + path, {
+        method, body: data ? body : undefined, redirect: "error", signal: AbortSignal.timeout(12_000),
+        headers: { "Content-Type": "application/json", "ACCESS-KEY": credentials.apiKey,
+          "ACCESS-TIMESTAMP": stamp, "ACCESS-PASSPHRASE": credentials.passphrase,
+          "ACCESS-SIGN": signature(credentials.secret, stamp, method, path, body) },
+      });
+      if (response.status >= 500 || response.status === 408) throw new BitgetError(String(response.status), "交易所暂时未能确认请求", true);
+      if (response.status === 429) throw new BitgetError("429", messages["429"]);
+      const envelope = record(await response.json());
+      if (typeof envelope.code !== "string") throw new Error("Bitget 响应缺少状态码");
+      if (!response.ok || envelope.code !== "00000") {
+        const code = envelope.code === "00000" ? String(response.status) : envelope.code;
+        const detail = messages[code] ?? `Bitget 返回错误 ${code}`;
+        const unknownOutcome = data !== undefined && !(code in messages || code === "40017" || response.status === 401 || response.status === 403);
+        throw new BitgetError(code, `${detail} (${code})`, unknownOutcome);
+      }
+      return envelope.data;
+    }
+    const promise = perform();
+    if (data) return promise;
+    reads.set(path, promise);
+    try { return await promise; } finally { reads.delete(path); }
+  }
+  return {
+    instruments: async () => rows<Instrument>(await request("account/instruments"), ["symbol", "enable", "digits", "minVolume", "maxVolume", "stepVolume", "tickSize", "stopLevel", "symbolCategory", "contractSize"]),
+    tickers: async symbol => rows<Ticker>(await request("market/tickers", { symbol }), ["symbol", "quoteTime", "ask1", "bid1", "highPrice", "lowPrice", "askOpenPriceChange", "bidOpenPriceChange"]),
+    async candles(symbol, interval, side) {
+      const data = await request("market/history-candlestick", { symbol, interval, side, limit: 100 });
+      if (!Array.isArray(data) || !data.every(c => Array.isArray(c) && c.length === 5 && c.every(v => typeof v === "string"))) throw new Error("K 线响应格式无效");
+      return (data as Candle[]).sort((a,b) => Number(a[0]) - Number(b[0]));
+    },
+    funds: async () => row<Funds>(await request("account/fund-detail"), ["currency", "balance", "equity", "marginFree", "marginUsed", "pnl"]),
+    positions: async () => rows<Position>(await request("trade/current-positions"), ["positionId", "symbol", "side", "qty", "openPrice", "unrealizedPnl", "totalProfit"]),
+    orders: async symbol => rows<Order>(await request("trade/unfilled-order", { symbol }), orderKeys),
+    history: async (symbol, query = {}) => rows<HistoricalOrder>(record(await request("trade/history-order", { symbol, ...checkHistory(query, Date.now()) })).list, [...orderKeys, "status", "cumExecQty"]),
+    place: async order => row<{trxId: string}>(await request("trade/place-order", {}, order), ["trxId"]),
+    async cancel(orderId) { await request("trade/cancel-order", {}, { orderId }); return null; },
+    async close(positionId, qty) { await request("trade/close-positions", {}, { positionId, qty }); return null; },
+  };
+}

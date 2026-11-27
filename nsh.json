@@ -2,5 +2,12 @@
   "name": "bit-trade",
   "id": "com.example.bittrade",
   "version": "1.0.0",
-  "build": 1
+  "build": 1,
+  "capabilities": {
+    "application": true,
+    "network": {
+      "http": [{ "host": "api.bitget.com", "methods": ["GET", "POST"], "pathPrefix": "/api/v3/cfd/" }]
+    },
+    "process": { "execute": ["/usr/bin/security"] }
+  }
 }
