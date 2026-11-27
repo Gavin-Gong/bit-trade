@@ -1,8 +1,9 @@
-import { BitgetError, checkHistory, decimal, units } from "./model";
+import { BitgetError, checkHistory, decimal, units, isStale } from "./model";
 import type { Candle, CfdApi, HistoricalOrder, Instrument, Order, Position, Ticker } from "./model";
 
 // Deterministic local prices and a single USD account with illustrative 1:100 margin.
-export function demoApi(): CfdApi {
+export type MarketData = Pick<CfdApi, "instruments" | "tickers" | "candles">;
+export function demoApi(market?: MarketData): CfdApi {
   const samples = [
     { symbol: "XAUUSD.s", bid1: "2620.50", ask1: "2620.60", contractSize: "100", digits: "2" },
     { symbol: "EURUSD.s", bid1: "1.08512", ask1: "1.08524", contractSize: "100000", digits: "5" },
@@ -11,21 +12,28 @@ export function demoApi(): CfdApi {
   const instruments: Instrument[] = samples.map(s => ({ ...s, symbolCategory: s.symbol.split(".")[0],
     enable: "2", minVolume: "0.01", stepVolume: "0.01", maxVolume: "100", stopLevel: "10",
     tickSize: s.digits === "5" ? "0.00001" : "0.01" }));
+  const rules = new Map<string, Instrument>();
+  const quotes = new Map<string, Ticker>();
   const scale = units("1"), pending: Order[] = [], held: Position[] = [];
   const history: { time: number; entry: HistoricalOrder }[] = [];
   let sequence = 1000, balance = units("10000");
   function sample(symbol: string) {
-    const value = samples.find(s => s.symbol === symbol);
-    if (!value) throw new Error("模拟账户没有该品种");
-    return value;
+    const quote = quotes.get(symbol), rule = rules.get(symbol);
+    if (market) {
+      if (!quote || !rule) throw new Error("缺少品种规则或报价");
+      return { ...quote, ...rule };
+    }
+    const sample = samples.find(s => s.symbol === symbol);
+    if (!sample) throw new Error("模拟账户没有该品种");
+    return sample;
   }
   function profit(position: Position, qty: string) {
     const s = sample(position.symbol);
     const difference = position.side === "buy" ? units(s.bid1) - units(position.openPrice) : units(position.openPrice) - units(s.ask1);
-    return difference * units(qty) * BigInt(s.contractSize) / scale;
+    return difference * units(qty) * units(s.contractSize) / (scale * scale);
   }
   function margin(symbol: string, qty: string, price: string) {
-    return units(qty) * units(price) * BigInt(sample(symbol).contractSize) / (100n * scale);
+    return units(qty) * units(price) * units(sample(symbol).contractSize) / (100n * scale * scale);
   }
   function account() {
     const used = held.reduce((v, p) => v + margin(p.symbol, p.qty, p.openPrice), 0n);
@@ -35,12 +43,23 @@ export function demoApi(): CfdApi {
   }
   function archive(entry: HistoricalOrder) { history.unshift({ time: Date.now(), entry }); }
   return {
-    instruments: async () => instruments.map(s => ({ ...s })),
+    async instruments() {
+      if (!market) return instruments.map(s => ({ ...s }));
+      const list = await market.instruments();
+      for (const rule of list) rules.set(rule.symbol, rule);
+      return list;
+    },
     async tickers(symbol) {
+      if (market) {
+        const list = await market.tickers(symbol);
+        for (const quote of list) quotes.set(quote.symbol, quote);
+        return list;
+      }
       return samples.filter(s => !symbol || s.symbol === symbol).map((s): Ticker => ({ ...s, quoteTime: String(Date.now()),
         bidOpenPriceChange: "0.0012", askOpenPriceChange: "0.0012", highPrice: (Number(s.bid1) * 1.004).toFixed(Number(s.digits)), lowPrice: (Number(s.bid1) * 0.996).toFixed(Number(s.digits)) }));
     },
     async candles(symbol, interval, side) {
+      if (market) return market.candles(symbol, interval, side);
       const s = sample(symbol), step = { "1m": 1, "15m": 15, "1h": 60, "4h": 240, "1d": 1440 }[interval] * 60_000;
       const end = Math.floor(Date.now() / step) * step, base = Number(side === "buy" ? s.ask1 : s.bid1);
       const shape = (i: number) => base * (1 + 0.001 * Math.sin(i * 0.45) + 0.0006 * Math.cos(i * 1.3));
@@ -85,6 +104,11 @@ export function demoApi(): CfdApi {
     async close(positionId, qty) {
       const index = held.findIndex(p => p.positionId === positionId), p = held[index];
       if (!p || units(qty) > units(p.qty)) throw new BitgetError("demo_position", "持仓手数已变化");
+      if (market) {
+        const fresh = (await market.tickers(p.symbol)).find(q => q.symbol === p.symbol);
+        if (!fresh || isStale(fresh)) throw new BitgetError("demo_quote", "缺少有效平仓报价，请刷新行情");
+        quotes.set(p.symbol, fresh);
+      }
       const remaining = units(p.qty) - units(qty), side = p.side === "buy" ? "sell" : "buy";
       const s = sample(p.symbol);
       balance += profit(p, qty);

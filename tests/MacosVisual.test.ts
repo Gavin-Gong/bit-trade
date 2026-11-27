@@ -1,5 +1,7 @@
 import { expect, open, test } from "nsh/test";
 
+import { enterCredentials, paperNetwork } from "./connect";
+
 const outDir = ".nsh/macos-shots";
 
 async function snap(app: Awaited<ReturnType<typeof open>>, name: string) {
@@ -13,11 +15,13 @@ async function snap(app: Awaited<ReturnType<typeof open>>, name: string) {
 
 test("verifies macOS UI layout, modals, dark/light themes and edge states", async () => {
   const app = await open("../App.tsx", {
+    network: paperNetwork,
     width: 1280,
     height: 820,
     platform: "macos",
     colorScheme: "dark",
   });
+  await enterCredentials(app);
   await app.waitFor("id:symbol-item-XAUUSD.s");
   await app.wait(250);
 

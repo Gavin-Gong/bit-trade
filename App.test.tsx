@@ -1,9 +1,78 @@
 import { expect, open, test } from "nsh/test";
 
+import { enterCredentials, infoUrl, paperNetwork } from "./tests/connect";
+import { demoApi } from "./cfd/demo";
+
 const desktop = { width: 1280, height: 800, platform: "macos" as const };
 
+test("requires verified credentials on every launch and keeps rejected keys at the gate", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: {
+    [infoUrl]: { body: { code: "40009" } },
+  } });
+  await app.keyboard.press("escape");
+  await app.keyboard.press("mod+2");
+  expect(app.shows("id:account-dialog")).toBe(true);
+  expect(app.shows("id:use-demo-btn")).toBe(false);
+  expect(app.shows("id:app-root")).toBe(false);
+  await app.press("id:connect-account-btn");
+  expect(app.requests().length).toBe(0);
+  await enterCredentials(app);
+  await app.waitFor("text:API 签名错误 (40009)");
+  expect(app.shows("id:app-root")).toBe(false);
+  expect(app.requests().length).toBe(1);
+  const reopened = await open("./App.tsx", { ...desktop, storage: app.storage() });
+  await reopened.waitFor("id:account-dialog");
+  expect(reopened.requests().length).toBe(0);
+});
+
+const cfdUrl = "https://api.bitget.com/api/v3/cfd/";
+async function marketNetwork(permType: string) {
+  const demo = demoApi();
+  const symbol = "XAUUSD.pro";
+  const rule = { ...(await demo.instruments())[0], symbol, contractSize: "100.0" };
+  const quote = { ...(await demo.tickers())[0], symbol, bid1: "2999.90", ask1: "3000.00" };
+  const ok = (data: unknown) => ({ body: { code: "00000", data } });
+  return {
+    [infoUrl]: ok({ permType, permissions: ["uta_trade"] }),
+    [cfdUrl + "account/instruments"]: ok([rule]),
+    [cfdUrl + "market/tickers*"]: ok([quote]),
+    [cfdUrl + "market/history-candlestick*"]: ok([]),
+    [cfdUrl + "account/fund-detail"]: ok({ ...await demo.funds(), equity: "4567" }),
+    [cfdUrl + "trade/current-positions"]: ok([]),
+    [cfdUrl + "trade/unfilled-order*"]: ok([]),
+    [cfdUrl + "trade/history-order*"]: ok({ list: [] }),
+  };
+}
+
+test("a read-only trading key gets Bitget prices and executes trades only in the paper account", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: await marketNetwork("read-only") });
+  await enterCredentials(app);
+  await app.waitFor("text:模拟账户 · Bitget 行情");
+  await app.waitFor("text:3000.00");
+  await app.press("id:lot-preset-0.30");
+  await app.press("id:submit-order-btn");
+  await app.press("id:confirm-order-submit");
+  await app.press("id:nav-tab-account");
+  await app.waitFor("id:position-row-P1001");
+  expect(app.texts()).toContain("-3.00 USD");
+  expect(app.requests().filter(r => r.method === "POST" || r.url.includes("/cfd/trade/") || r.url.includes("fund-detail"))).toHaveLength(0);
+});
+
+test("a trading key opens the live account by default and can switch to paper with the same prices", async () => {
+  const app = await open("./App.tsx", { ...desktop, network: await marketNetwork("read-and-write") });
+  await enterCredentials(app);
+  await app.waitFor("text:实盘账户 · 已连接");
+  await app.waitFor("text:4,567.00 USD");
+  await app.press("id:topbar-connect-btn");
+  await app.press("id:use-demo-btn");
+  await app.waitFor("text:模拟账户 · Bitget 行情");
+  await app.waitFor("text:10,000.00 USD");
+  expect(app.requests().filter(r => r.method === "POST").length).toBe(0);
+});
+
 test("renders watchlist with full suffixes, switches symbols, toggles chart side and supports keyboard navigation", async () => {
-  const app = await open("./App.tsx", desktop);
+  const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
+  await enterCredentials(app);
   await app.waitFor("id:symbol-item-XAUUSD.s");
 
   expect(app.shows("id:symbol-item-XAUUSD.s")).toBe(true);
@@ -43,7 +112,8 @@ test("renders watchlist with full suffixes, switches symbols, toggles chart side
 });
 
 test("places a limit order on XAUUSD.s, verifies margin reservation, cancels by orderId and confirms cancelled history", async () => {
-  const app = await open("./App.tsx", desktop);
+  const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
+  await enterCredentials(app);
   await app.waitFor("id:symbol-item-XAUUSD.s");
 
   await app.press("id:type-limit-btn");
@@ -83,7 +153,8 @@ test("places a limit order on XAUUSD.s, verifies margin reservation, cancels by 
 });
 
 test("opens a market position, partially closes, checks remaining qty, then fully closes and settles balance", async () => {
-  const app = await open("./App.tsx", desktop);
+  const app = await open("./App.tsx", { ...desktop, network: paperNetwork });
+  await enterCredentials(app);
   await app.waitFor("id:symbol-item-XAUUSD.s");
 
   await app.press("id:lot-preset-0.30");

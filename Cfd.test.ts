@@ -22,6 +22,27 @@ test("signs the exact GET query and POST body using independent fixed vectors", 
   expect(signature(credentials.secret, "1700000000000", "POST", "/api/v3/cfd/trade/place-order", '{"symbol":"XAUUSD.s","orderType":"market","side":"buy","qty":"0.10"}')).toBe("lMHt3UHCQP0UgelZJgiv99tOjH7K11MPLfzd9A6uFP0=");
 });
 
+test("requires both write access and UTA trading scope and signs the account info GET", async () => {
+  for (const [permType, permissions, market, trade] of [
+    ["readonly", ["uta_trade"], true, false], ["read_and_write", ["uta_trade"], true, true],
+    ["read-and-write", ["uta_mgt", "withdraw"], false, false], ["read-only", [], false, false],
+  ] as const) {
+    const api = liveApi(credentials, async (url, init) => {
+      const path = "/api/v3/account/info";
+      expect(String(url)).toBe("https://api.bitget.com" + path);
+      expect(init!.method).toBe("GET");
+      const headers = init!.headers as Record<string, string>;
+      expect(headers["ACCESS-SIGN"]).toBe(signature(credentials.secret, headers["ACCESS-TIMESTAMP"], "GET", path));
+      return new Response(JSON.stringify({ code: "00000", data: { permType, permissions } }));
+    });
+    expect(await api.access()).toEqual({ market, trade });
+  }
+  const malformed = liveApi(credentials, async () => new Response(JSON.stringify({
+    code: "00000", data: { permType: "read-and-write", permissions: "uta_trade" },
+  })));
+  await expect(malformed.access()).rejects.toThrow("无法识别");
+});
+
 test("preserves suffixes, sends documented keys, sorts candles and coalesces fund reads", async () => {
   const paths: string[] = [], bodies: unknown[] = [];
   const api = liveApi(credentials, async (url, init) => {

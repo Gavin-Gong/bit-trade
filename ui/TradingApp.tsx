@@ -1,9 +1,8 @@
 import { batch, colorScheme, effect, keymap, lifecycle, network, setColorScheme, signal, Text, View, wakeCount } from "nsh";
-import { createDemoSession, createLiveSession } from "../cfd";
+import type { ConnectedAccount } from "../cfd";
 import type { CfdSession, PendingTrade, TradeResult } from "../cfd";
 import type {
   Candle,
-  Credentials,
   Funds,
   HistoricalOrder,
   Instrument,
@@ -14,7 +13,6 @@ import type {
   Side,
   Ticker,
 } from "../cfd/model";
-import { AccountDialog } from "./AccountDialog";
 import { AccountView } from "./AccountView";
 import {
   AcknowledgeReviewDialog,
@@ -29,18 +27,22 @@ import { OrdersView } from "./OrdersView";
 export type AppTab = "market" | "orders" | "account";
 
 export interface TradingAppProps {
-  initialSession?: CfdSession;
-  initialMode?: "demo" | "live";
+  initialSession: CfdSession;
+  initialMode: "demo" | "live";
+  market?: ConnectedAccount["market"];
+  onSettings?: () => void;
+  warning?: string;
   pollIntervalMs?: number;
   historyPageSize?: number;
 }
 
-export function TradingApp(props: TradingAppProps = {}) {
+export function TradingApp(props: TradingAppProps) {
   const pollMs = props.pollIntervalMs ?? 5000;
   const pageSize = props.historyPageSize ?? 10;
 
-  const session = signal<CfdSession>(props.initialSession ?? createDemoSession());
-  const mode = signal<"demo" | "live">(props.initialMode ?? "demo");
+  const session = () => props.initialSession;
+  const mode = () => props.initialMode;
+  function openSettings() { if (!tradeBusy()) props.onSettings?.(); }
   const activeTab = signal<AppTab>("market");
 
   // Core data signals
@@ -73,12 +75,11 @@ export function TradingApp(props: TradingAppProps = {}) {
   const tradeBusy = signal(false);
 
   // Modals & notifications
-  const accountDialogOpen = signal(false);
   const confirmOrder = signal<PlaceOrder | null>(null);
   const confirmCancel = signal<Order | null>(null);
   const confirmClose = signal<Position | null>(null);
   const ackDialogOpen = signal(false);
-  const notice = signal<{ tone: "ok" | "warn" | "error"; text: string } | null>(null);
+  const notice = signal<{ tone: "ok" | "warn" | "error"; text: string } | null>(props.warning ? { tone: "warn", text: props.warning } : null);
 
   // Monotonic guards against out-of-order async responses across symbol/session switches.
   let sessionEpoch = 0;
@@ -196,15 +197,12 @@ export function TradingApp(props: TradingAppProps = {}) {
     });
   }
 
-  async function bootstrapSession(nextSession: CfdSession, nextMode: "demo" | "live", announce?: string) {
+  async function bootstrapSession() {
     const epoch = ++sessionEpoch;
-    // Verify read permission first as required by CFD-核心接口.md.
-    const instList = await nextSession.instruments();
+    const instList = await session().instruments();
     if (epoch !== sessionEpoch) return;
     const firstSym = instList[0]?.symbol ?? "";
     batch(() => {
-      session.set(nextSession);
-      mode.set(nextMode);
       instruments.set(instList);
       selectedSymbol.set(firstSym);
       tickers.set({});
@@ -228,7 +226,6 @@ export function TradingApp(props: TradingAppProps = {}) {
       firstSym ? refreshCandles(firstSym, interval(), candleSide(), epoch) : Promise.resolve(),
       firstSym ? refreshOrders(firstSym, epoch) : Promise.resolve(),
     ]);
-    if (announce && epoch === sessionEpoch) showNotice("ok", announce);
   }
 
   async function refreshActiveTab() {
@@ -406,24 +403,12 @@ export function TradingApp(props: TradingAppProps = {}) {
     }
   }
 
-  async function handleConnectLive(credentials: Credentials) {
-    const live = createLiveSession(credentials);
-    await bootstrapSession(live, "live", "已连接 Bitget 实盘 CFD 账户");
-  }
-
-  async function handleSwitchDemo() {
-    const demo = createDemoSession();
-    await bootstrapSession(demo, "demo", "已切换到本地模拟账户（10,000 USD）");
-  }
-
-  // Initial load on mount
-  effect(() => {
-    const initSession = props.initialSession ?? session();
-    const initMode = props.initialMode ?? mode();
-    void bootstrapSession(initSession, initMode).catch((e) => {
+  function loadSession() {
+    void bootstrapSession().catch((e) => {
       bootError.set(e instanceof Error ? e.message : "初始化 CFD 会话失败");
     });
-  });
+  }
+  loadSession();
 
   // Foreground-only polling for the visible tab (paused in background or offline).
   effect(() => {
@@ -477,7 +462,7 @@ export function TradingApp(props: TradingAppProps = {}) {
           void refreshAccount();
         },
         "mod+r": () => { void refreshActiveTab(); },
-        "mod+k": () => accountDialogOpen.set(true),
+        "mod+k": openSettings,
         "mod+[": () => cycleSymbol(-1),
         "mod+]": () => cycleSymbol(1),
       });
@@ -516,8 +501,8 @@ export function TradingApp(props: TradingAppProps = {}) {
           <View
             testID="mode-pill"
             role="button"
-            accessibilityLabel="切换账户或连接实盘"
-            onPress={() => accountDialogOpen.set(true)}
+            accessibilityLabel="账户连接设置"
+            onPress={openSettings}
             class="px-2.5 py-1 rounded-full border cursor-pointer"
             classList={{
               "bg-amber-500/15 border-amber-500/40": mode() === "demo",
@@ -531,7 +516,7 @@ export function TradingApp(props: TradingAppProps = {}) {
                 "text-emerald-500": mode() === "live",
               }}
             >
-              {mode() === "demo" ? "模拟账户 · 本地响应" : "实盘账户 · 已连接"}
+              {mode() === "demo" ? (props.market === "bitget" ? "模拟账户 · Bitget 行情" : "模拟账户 · 模拟行情") : "实盘账户 · 已连接"}
             </Text>
           </View>
 
@@ -602,7 +587,7 @@ export function TradingApp(props: TradingAppProps = {}) {
             testID="topbar-connect-btn"
             role="button"
             accessibilityLabel="账户连接设置"
-            onPress={() => accountDialogOpen.set(true)}
+            onPress={openSettings}
             class="px-3 py-1.5 rounded-md border border-border bg-secondary/60 hover:bg-secondary cursor-pointer"
           >
             <Text class="text-xs font-medium text-foreground">账户连接</Text>
@@ -790,7 +775,6 @@ export function TradingApp(props: TradingAppProps = {}) {
 
             <If when={activeTab() === "account"}>
               <AccountView
-                mode={mode}
                 funds={funds}
                 positions={positions}
                 fundsError={fundsError}
@@ -799,7 +783,7 @@ export function TradingApp(props: TradingAppProps = {}) {
                 pendingTrade={pendingTrade}
                 tradeBusy={tradeBusy}
                 onRefresh={() => { void refreshAccount(); }}
-                onOpenConnect={() => accountDialogOpen.set(true)}
+                onOpenConnect={openSettings}
                 onRequestClose={(p) => confirmClose.set(p)}
                 onJumpToMarket={(sym) => {
                   handleSelectSymbol(sym);
@@ -817,14 +801,14 @@ export function TradingApp(props: TradingAppProps = {}) {
             <View class="flex-row gap-2.5 pt-2">
               <View
                 role="button"
-                onPress={() => { void bootstrapSession(session(), mode()); }}
+                onPress={loadSession}
                 class="px-4 py-2 rounded-md bg-primary cursor-pointer"
               >
                 <Text class="text-xs font-semibold text-primary-foreground">重试连接</Text>
               </View>
               <View
                 role="button"
-                onPress={() => accountDialogOpen.set(true)}
+                onPress={openSettings}
                 class="px-4 py-2 rounded-md bg-secondary cursor-pointer"
               >
                 <Text class="text-xs font-medium text-foreground">检查账户凭证</Text>
@@ -835,14 +819,6 @@ export function TradingApp(props: TradingAppProps = {}) {
       </If>
 
       {/* Modals */}
-      <AccountDialog
-        open={accountDialogOpen}
-        mode={mode}
-        onClose={() => accountDialogOpen.set(false)}
-        onConnectLive={handleConnectLive}
-        onSwitchDemo={handleSwitchDemo}
-      />
-
       <OrderConfirmDialog
         order={confirmOrder}
         referencePrice={referenceOrderPrice}

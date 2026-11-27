@@ -1,21 +1,20 @@
 import { signal, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
-import { forgetCredentials, loadCredentials, saveCredentials } from "../cfd";
-import type { Credentials } from "../cfd/model";
+import { connectAccount, forgetCredentials, loadCredentials, saveCredentials } from "../cfd";
+import type { ConnectedAccount, Credentials } from "../cfd";
 
 export interface AccountDialogProps {
   open: () => boolean;
-  mode: () => "demo" | "live";
-  onClose: () => void;
-  onConnectLive: (credentials: Credentials) => Promise<void>;
-  onSwitchDemo: () => Promise<void>;
+  onClose?: () => void;
+  onConnect: (account: ConnectedAccount, warning?: string) => void;
+  onSwitchDemo?: () => void;
 }
 
 export function AccountDialog(props: AccountDialogProps) {
   const apiKey = signal("");
   const secret = signal("");
   const passphrase = signal("");
-  const saveToKeychain = signal(true);
+  const saveToKeychain = signal(false);
   const busy = signal(false);
   const status = signal<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
 
@@ -55,7 +54,7 @@ export function AccountDialog(props: AccountDialogProps) {
     }
   }
 
-  async function handleConnectLive() {
+  async function handleConnect() {
     const creds: Credentials = {
       apiKey: apiKey().trim(),
       secret: secret().trim(),
@@ -68,34 +67,15 @@ export function AccountDialog(props: AccountDialogProps) {
     busy.set(true);
     status.set(null);
     try {
-      await props.onConnectLive(creds);
+      const account = await connectAccount(creds);
+      let warning: string | undefined;
       if (saveToKeychain()) {
-        try {
-          await saveCredentials(creds);
-        } catch (keychainErr) {
-          status.set({
-            tone: "info",
-            text: `实盘已连接，但保存钥匙串失败：${keychainErr instanceof Error ? keychainErr.message : "未知错误"}`,
-          });
-          return;
-        }
+        try { await saveCredentials(creds); }
+        catch { warning = "凭证未能保存到 macOS 钥匙串"; }
       }
-      props.onClose();
+      props.onConnect(account, warning);
     } catch (e) {
-      status.set({ tone: "error", text: e instanceof Error ? e.message : "连接实盘失败" });
-    } finally {
-      busy.set(false);
-    }
-  }
-
-  async function handleUseDemo() {
-    busy.set(true);
-    status.set(null);
-    try {
-      await props.onSwitchDemo();
-      props.onClose();
-    } catch (e) {
-      status.set({ tone: "error", text: e instanceof Error ? e.message : "切换模拟账户失败" });
+      status.set({ tone: "error", text: e instanceof Error ? e.message : "连接 Bitget 失败" });
     } finally {
       busy.set(false);
     }
@@ -106,10 +86,10 @@ export function AccountDialog(props: AccountDialogProps) {
       testID="account-dialog"
       open={props.open()}
       animation="fade"
-      closeOnEscape={true}
-      closeOnBackdropPress={true}
+      closeOnEscape={!!props.onClose && !busy()}
+      closeOnBackdropPress={!!props.onClose && !busy()}
       onOpenChange={(e) => {
-        if (!e.open) props.onClose();
+        if (!e.open && !busy()) props.onClose?.();
       }}
       backdropClass="bg-black/60"
       class="w-[460px] max-w-[92%] rounded-xl border border-border bg-card p-5 gap-4"
@@ -119,42 +99,18 @@ export function AccountDialog(props: AccountDialogProps) {
         <View class="gap-1 flex-1">
           <Text class="text-base font-semibold text-foreground">Bitget CFD 账户连接</Text>
           <Text class="text-xs text-muted-foreground">
-            个人单账户模式。看行情与 K 线需 UTA 交易只读权限，下单与平仓需读写权限。
+            验证 API Key 后，具备 UTA 交易读写权限的账户默认进入实盘，其余进入模拟交易。
           </Text>
         </View>
-        <View
+        <If when={!!props.onClose}><View
           testID="account-dialog-close"
           role="button"
           accessibilityLabel="关闭账户设置"
-          onPress={props.onClose}
+          onPress={() => { if (!busy()) props.onClose?.(); }}
           class="px-2 py-1 rounded hover:bg-secondary cursor-pointer"
         >
           <Text class="text-xs text-muted-foreground">关闭</Text>
-        </View>
-      </View>
-
-      {/* Current Mode Card */}
-      <View class="flex-row items-center justify-between rounded-lg border border-border bg-muted/40 px-3.5 py-2.5">
-        <View class="gap-0.5">
-          <Text class="text-xs font-semibold text-foreground">
-            当前模式：{props.mode() === "demo" ? "本地模拟账户 (Demo)" : "Bitget 实盘 CFD 账户"}
-          </Text>
-          <Text class="text-xs text-muted-foreground">
-            {props.mode() === "demo"
-              ? "使用确定性模拟报价与 10,000 USD 模拟资金，不会向交易所发单。"
-              : "直连 api.bitget.com /api/v3/cfd/，保留完整品种后缀。"}
-          </Text>
-        </View>
-        <If when={props.mode() === "live"}>
-          <View
-            testID="switch-demo-btn"
-            role="button"
-            onPress={() => { if (!busy()) void handleUseDemo(); }}
-            class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
-          >
-            <Text class="text-xs font-medium text-foreground">切回模拟盘</Text>
-          </View>
-        </If>
+        </View></If>
       </View>
 
       {/* Credential Form */}
@@ -266,27 +222,27 @@ export function AccountDialog(props: AccountDialogProps) {
         )}
       </If>
 
-      <View class="flex-row items-center justify-between pt-2 border-t border-border">
-        <View
+      <View class="flex-row items-center justify-end gap-3 pt-2 border-t border-border">
+        <If when={!!props.onSwitchDemo}><View
           testID="use-demo-btn"
           role="button"
-          onPress={() => { if (!busy()) void handleUseDemo(); }}
+          onPress={() => { if (!busy()) props.onSwitchDemo?.(); }}
           class="px-3.5 py-2 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
         >
           <Text class="text-xs font-medium text-foreground">
-            {props.mode() === "demo" ? "重置模拟账户" : "使用模拟账户"}
+            使用模拟账户
           </Text>
-        </View>
+        </View></If>
         <View
-          testID="connect-live-btn"
+          testID="connect-account-btn"
           role="button"
           accessibilityState={{ disabled: busy() }}
-          onPress={() => { if (!busy()) void handleConnectLive(); }}
+          onPress={() => { if (!busy()) void handleConnect(); }}
           class="px-4 py-2 rounded-md bg-primary hover:bg-primary/90 cursor-pointer"
           classList={{ "opacity-50": busy() }}
         >
           <Text class="text-xs font-semibold text-primary-foreground">
-            {busy() ? "正在验证..." : "连接实盘账户"}
+            {busy() ? "正在验证..." : "验证并连接"}
           </Text>
         </View>
       </View>

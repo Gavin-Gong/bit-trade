@@ -24,14 +24,15 @@ function rows<T>(value: unknown, keys: string[]): T[] {
   return value.map(item => row<T>(item, keys));
 }
 const orderKeys = ["orderId", "trxId", "symbol", "orderType", "side", "qty", "price"];
-export function liveApi(credentials: Credentials, send: typeof fetch = fetch): CfdApi {
+export function liveApi(credentials: Credentials, send: typeof fetch = fetch): CfdApi & { access(): Promise<{ market: boolean; trade: boolean }> } {
   if (![credentials.apiKey, credentials.secret, credentials.passphrase].every(v => typeof v === "string" && v.length > 0)) throw new Error("请填写 API Key、Secret 和口令");
   const next = new Map<string, number>();
   const reads = new Map<string, Promise<unknown>>();
   async function request(endpoint: string, query: Record<string, string | number | undefined> = {}, data?: object) {
     const params = Object.entries(query).filter(([,v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : 1)
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`).join("&");
-    const path = "/api/v3/cfd/" + endpoint + (params ? "?" + params : "");
+    const prefix = endpoint === "account/info" ? "/api/v3/" : "/api/v3/cfd/";
+    const path = prefix + endpoint + (params ? "?" + params : "");
     const method = data ? "POST" : "GET", body = data ? JSON.stringify(data) : "";
     const active = reads.get(path);
     if (!data && active) return active;
@@ -64,6 +65,16 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch): C
     try { return await promise; } finally { reads.delete(path); }
   }
   return {
+    async access() {
+      const info = record(await request("account/info"));
+      const permissions = info.permissions;
+      if (!Array.isArray(permissions) || !permissions.every(p => typeof p === "string") ||
+          typeof info.permType !== "string" || !["readonly", "read-only", "read_and_write", "read-and-write"].includes(info.permType)) {
+        throw new Error("无法识别 Bitget 返回的 API 权限，请重新验证");
+      }
+      const market = permissions.includes("uta_trade");
+      return { market, trade: market && (info.permType === "read-and-write" || info.permType === "read_and_write") };
+    },
     instruments: async () => rows<Instrument>(await request("account/instruments"), ["symbol", "enable", "digits", "minVolume", "maxVolume", "stepVolume", "tickSize", "stopLevel", "symbolCategory", "contractSize"]),
     tickers: async symbol => rows<Ticker>(await request("market/tickers", { symbol }), ["symbol", "quoteTime", "ask1", "bid1", "highPrice", "lowPrice", "askOpenPriceChange", "bidOpenPriceChange"]),
     async candles(symbol, interval, side) {

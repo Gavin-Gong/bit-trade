@@ -4,7 +4,6 @@ import type { PendingTrade } from "../cfd/session";
 import { formatMoney, formatSignedMoney, isPermissionError } from "./format";
 
 export interface AccountViewProps {
-  mode: () => "demo" | "live";
   funds: () => Funds | null;
   positions: () => Position[];
   fundsError: () => string | null;
@@ -45,7 +44,7 @@ export function AccountView(props: AccountViewProps) {
             class="px-3 py-1.5 rounded-md border border-border bg-secondary/60 hover:bg-secondary cursor-pointer"
           >
             <Text class="text-xs font-medium text-foreground">
-              {props.mode() === "demo" ? "连接实盘账户" : "账户与钥匙串设置"}
+              账户连接设置
             </Text>
           </View>
           <View
