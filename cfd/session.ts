@@ -1,9 +1,9 @@
 import { t as translate } from "nsh/i18n";
-import { BitgetError, decimal, minutes, units, validateClose, validateOrder } from "./model";
-import type { Candle, CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, Side } from "./model";
+import { BitgetError, decimal, minutes, units, validateClose, validateOrder, validateProtection } from "./model";
+import type { Candle, CfdApi, HistoricalOrder, HistoryQuery, Interval, PlaceOrder, PositionProtection, Side } from "./model";
 
 export interface TradeResult {
-  status: "unconfirmed" | "submitted" | "open" | "filled" | "partially_filled" | "cancelled" | "closed" | "reduced";
+  status: "unconfirmed" | "submitted" | "open" | "filled" | "partially_filled" | "cancelled" | "closed" | "reduced" | "updated";
   symbol: string; trxId?: string; orderId?: string; positionId?: string; remainingQty?: string;
 }
 
@@ -90,6 +90,36 @@ export class CfdSession {
         return { ...result, status: "unconfirmed" } satisfies TradeResult;
       }
       return await this.orderResult(result) ?? result;
+    });
+  }
+  modifyProtection(positionId: string, protection: PositionProtection) {
+    return this.exclusive(async () => {
+      const position = (await this.positions()).find(item => item.positionId === positionId);
+      if (!position) throw new Error(translate("trade.positionGone"));
+      const [rule, quotes] = await Promise.all([this.instrument(position.symbol), this.tickers(position.symbol)]);
+      const quote = quotes.find(item => item.symbol === position.symbol);
+      if (!quote) throw new Error(translate("trade.noQuote"));
+      validateProtection(position, protection, rule, quote);
+      const keep = (val?: string) => (val && Number(val) > 0 ? val : undefined);
+      const takeProfit = protection.takeProfit ?? keep(position.takeProfit);
+      const stopLoss = protection.stopLoss ?? keep(position.stopLoss);
+      const payload = {
+        orderId: position.positionId,
+        ...(takeProfit !== undefined ? { takeProfit } : {}),
+        ...(stopLoss !== undefined ? { stopLoss } : {}),
+      };
+      try {
+        const res = await this.api.modify(payload);
+        return {
+          status: "updated",
+          symbol: position.symbol,
+          positionId,
+          ...(res.orderId && res.orderId !== positionId ? { orderId: res.orderId } : {}),
+        } satisfies TradeResult;
+      } catch (error) {
+        if (error instanceof BitgetError && !error.uncertain) throw error;
+        return { status: "unconfirmed", symbol: position.symbol, positionId } satisfies TradeResult;
+      }
     });
   }
   close(positionId: string, qty: string) {

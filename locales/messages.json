@@ -1431,5 +1431,161 @@
   "language.saveFailed": {
     "zh": "未能保存语言设置",
     "en": "Could not save language preference"
+  },
+  "status.protectionUpdated": {
+    "zh": "止盈止损已更新",
+    "en": "TP/SL updated"
+  },
+  "protection.required": {
+    "zh": "请指定止盈或止损价格",
+    "en": "Specify a take-profit or stop-loss price"
+  },
+  "protection.invalid": {
+    "zh": "止盈止损参数无效",
+    "en": "Invalid TP/SL parameters"
+  },
+  "protection.failed": {
+    "zh": "修改止盈止损失败",
+    "en": "Failed to update TP/SL"
+  },
+  "trade.offlineOrder": {
+    "zh": "当前处于离线状态，无法下单",
+    "en": "Cannot place orders while offline"
+  },
+  "protection.offline": {
+    "zh": "当前处于离线状态，无法修改止盈止损",
+    "en": "Cannot update TP/SL while offline"
+  },
+  "protection.adjustTpConfirm": {
+    "zh": "确认调整止盈",
+    "en": "Confirm take-profit adjustment"
+  },
+  "protection.adjustSlConfirm": {
+    "zh": "确认调整止损",
+    "en": "Confirm stop-loss adjustment"
+  },
+  "protection.setTpConfirm": {
+    "zh": "确认设置止盈",
+    "en": "Confirm take profit"
+  },
+  "protection.setSlConfirm": {
+    "zh": "确认设置止损",
+    "en": "Confirm stop loss"
+  },
+  "protection.estimatedPnl": {
+    "zh": "预计盈亏",
+    "en": "Estimated PnL"
+  },
+  "protection.confirmTp": {
+    "zh": "确认止盈",
+    "en": "Confirm take profit"
+  },
+  "protection.confirmSl": {
+    "zh": "确认止损",
+    "en": "Confirm stop loss"
+  },
+  "chart.viewFullscreen": {
+    "zh": "全屏查看图表",
+    "en": "View chart in fullscreen"
+  },
+  "chart.tradeAccessibility": {
+    "zh": "K线图，拖动平移，滚轮缩放，点击右侧加号快捷下单",
+    "en": "Candlestick chart. Drag to pan, scroll to zoom, use the right-axis plus to place an order"
+  },
+  "chart.tpDrag": {
+    "zh": "上下拖动调整止盈价",
+    "en": "Drag vertically to adjust take profit"
+  },
+  "chart.slDrag": {
+    "zh": "上下拖动调整止损价",
+    "en": "Drag vertically to adjust stop loss"
+  },
+  "chart.protectionDrag": {
+    "zh": "上下拖动设置止盈或止损",
+    "en": "Drag vertically to set take profit or stop loss"
+  },
+  "chart.releaseConfirm": {
+    "zh": "松开确认",
+    "en": "Release to confirm"
+  },
+  "chart.quickClose": {
+    "zh": "关闭快捷下单",
+    "en": "Close quick order"
+  },
+  "chart.quickPrice": {
+    "zh": "快捷下单限价价格",
+    "en": "Quick order limit price"
+  },
+  "chart.quickQty": {
+    "zh": "快捷下单手数",
+    "en": "Quick order quantity"
+  },
+  "chart.quickBuy": {
+    "zh": "快捷买入",
+    "en": "Quick buy"
+  },
+  "chart.quickSell": {
+    "zh": "快捷卖出",
+    "en": "Quick sell"
+  },
+  "chart.limitPrice": {
+    "zh": "限价价格",
+    "en": "Limit price"
+  },
+  "protection.tp": {
+    "zh": "止盈",
+    "en": "Take profit"
+  },
+  "protection.sl": {
+    "zh": "止损",
+    "en": "Stop loss"
+  },
+  "protection.updateHint": {
+    "zh": "将更新持仓 #%{positionId} 的%{kind}触发价格。",
+    "en": "Update the %{kind} trigger price for position #%{positionId}."
+  },
+  "protection.previousPrice": {
+    "zh": "原%{kind}价",
+    "en": "Previous %{kind} price"
+  },
+  "protection.targetPrice": {
+    "zh": "目标%{kind}价",
+    "en": "Target %{kind} price"
+  },
+  "chart.protectionLine": {
+    "zh": "%{kind}线 %{price}，上下拖动调整",
+    "en": "%{kind} line at %{price}. Drag vertically to adjust"
+  },
+  "chart.positionDrag": {
+    "zh": "持仓 %{positionId} %{side} %{qty}，上下拖动设置止盈止损",
+    "en": "Position %{positionId} %{side} %{qty}. Drag vertically to set TP/SL"
+  },
+  "chart.adjustProtection": {
+    "zh": "调整%{kind} %{price}",
+    "en": "Adjust %{kind} %{price}"
+  },
+  "chart.setProtection": {
+    "zh": "设置%{kind} %{price}",
+    "en": "Set %{kind} %{price}"
+  },
+  "chart.quickOrderTip": {
+    "zh": "在 %{price} 快捷下单（默认限价）",
+    "en": "Place an order at %{price} (limit by default)"
+  },
+  "chart.quickOrderAt": {
+    "zh": "在 %{price} 快捷下单",
+    "en": "Place an order at %{price}"
+  },
+  "chart.quickOrderTitle": {
+    "zh": "%{symbol} 快捷下单",
+    "en": "%{symbol} quick order"
+  },
+  "chart.limitBuy": {
+    "zh": "限价买入",
+    "en": "Limit buy"
+  },
+  "chart.limitSell": {
+    "zh": "限价卖出",
+    "en": "Limit sell"
   }
 }

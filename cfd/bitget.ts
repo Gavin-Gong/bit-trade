@@ -43,7 +43,7 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
     if (!data && active) return active;
     async function perform() {
       const now = Date.now(), at = Math.max(now, next.get(endpoint) ?? 0);
-      next.set(endpoint, at + (["account/fund-detail", "account/financial-records", "trade/place-order", "trade/cancel-order"].includes(endpoint) ? 1000 : 100));
+      next.set(endpoint, at + (["account/fund-detail", "account/financial-records", "trade/place-order", "trade/modify-order", "trade/cancel-order"].includes(endpoint) ? 1000 : 100));
       if (at > now) await new Promise(resolve => setTimeout(resolve, at - now));
       const stamp = String(Date.now());
       const response = await send("https://api.bitget.com" + path, {
@@ -126,6 +126,7 @@ export function liveApi(credentials: Credentials, send: typeof fetch = fetch) {
       return { trades, nextCursor: nextCursor !== cursor ? nextCursor : undefined };
     },
     place: async order => row<{trxId: string}>(await request("trade/place-order", {}, order), ["trxId"]),
+    modify: async order => row<{orderId: string}>(await request("trade/modify-order", {}, order), ["orderId"]),
     async cancel(orderId) { await request("trade/cancel-order", {}, { orderId }); return null; },
     async close(positionId, qty) { await request("trade/close-positions", {}, { positionId, qty }); return null; },
   } satisfies CfdApi & {

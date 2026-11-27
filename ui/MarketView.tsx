@@ -1,12 +1,13 @@
 import { t as translate } from "nsh/i18n";
 import { effect, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Dialog, Input, ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { isStale, validateOrder } from "../cfd/model";
+import { isStale, validateOrder, validateProtection } from "../cfd/model";
 import type { Candle, Funds, MarketListing, Interval, Order, PlaceOrder, Position, Side, Ticker } from "../cfd/model";
 import { initialViewport } from "./chartHistory";
 import type { CfdSession } from "../cfd";
 import { ClosedTrades } from "./ClosedTrades";
 import { CandleChart } from "./CandleChart";
+import type { ProtectionDraft } from "./CandleChart";
 import {
   categorizeSymbol,
   enableLabel,
@@ -62,6 +63,7 @@ export interface MarketViewProps {
   onRetryCandles: () => void;
   onRefreshQuotes: () => void;
   onRequestOrderConfirm: (order: PlaceOrder) => void;
+  onRequestProtectionConfirm: (draft: ProtectionDraft) => void;
   onRequestCancelOrder: (order: Order) => void;
   onRequestClosePosition: (position: Position) => void;
   onNavigateTab: (tab: "orders" | "account") => void;
@@ -312,13 +314,6 @@ export function MarketView(props: MarketViewProps) {
                   </Text>
                 </View>
               </If>
-              <If when={activeListing()}>
-                {(listing) => (
-                  <Text class="text-[11px] text-muted-foreground">
-                    {symbolSubtitle(listing().rule ?? listing().symbol)}
-                  </Text>
-                )}
-              </If>
               <If when={activeInstrument()?.enable === "2" ? undefined : activeInstrument()}>
                 {(inst) => {
                   const st = () => enableLabel(inst().enable);
@@ -424,7 +419,6 @@ export function MarketView(props: MarketViewProps) {
         </If>
       </View>
 
-      <Text class="px-3 text-[10px] text-muted-foreground">{translate("chart.noFillTimes")}</Text>
       {/* Flush Candlestick Chart */}
       <CandleChart
         symbol={props.selectedSymbol}
@@ -443,12 +437,30 @@ export function MarketView(props: MarketViewProps) {
           return (step > 0 ? Math.round(value / step) * step : value).toFixed(activeDigits());
         }}
         onTrade={(direction, price) => {
-          if (props.tradeBusy() || props.offline()) return;
+          if (props.tradeBusy()) return;
+          if (props.offline()) return props.onNotice(translate("trade.offlineOrder"));
           const quote = activeTicker();
           if (!quote) return props.onNotice(translate("trade.noQuote"));
           const order: PlaceOrder = { symbol: props.selectedSymbol(), qty: qty().trim(), side: direction, orderType: price ? "limit" : "market", ...(price ? { price } : {}) };
           try { validateOrder(order, activeInstrument(), quote); props.onRequestOrderConfirm(order); }
           catch (e) { props.onNotice(e instanceof Error ? e.message : translate("order.invalid")); }
+        }}
+        onProtect={(draft) => {
+          if (props.tradeBusy()) return;
+          if (props.offline()) return props.onNotice(translate("protection.offline"));
+          const quote = activeTicker();
+          if (!quote) return props.onNotice(translate("trade.noQuote"));
+          const protection = draft.kind === "tp" ? { takeProfit: draft.price } : { stopLoss: draft.price };
+          try {
+            validateProtection(draft.position, protection, activeInstrument(), quote);
+            props.onRequestProtectionConfirm(draft);
+          } catch (e) {
+            props.onNotice(e instanceof Error ? e.message : translate("protection.invalid"));
+          }
+        }}
+        onClosePosition={(pos) => {
+          if (props.tradeBusy()) return;
+          props.onRequestClosePosition(pos);
         }}
         onIntervalChange={props.onIntervalChange}
         onRetry={props.onRetryCandles}

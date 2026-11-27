@@ -34,6 +34,6 @@ export function venueFixture(): CfdApi {
     },
     funds: async () => funds,
     orders: async () => [], positions: async () => [], history: async () => [], closedTrades: async () => ({ trades: [] }),
-    place: async () => ({ trxId: "T1001" }), cancel: async () => null, close: async () => null,
+    place: async () => ({ trxId: "T1001" }), modify: async order => ({ orderId: order.orderId }), cancel: async () => null, close: async () => null,
   };
 }

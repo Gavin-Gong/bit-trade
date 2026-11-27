@@ -203,6 +203,7 @@ export function orderStatusLabel(status: HistoricalOrder["status"] | TradeResult
     case "cancelled": return translate("status.cancelled");
     case "closed": return translate("activity.closed");
     case "reduced": return translate("status.reduced");
+    case "updated": return translate("status.protectionUpdated");
     case "submitted": return translate("status.submitted");
     case "unconfirmed": return translate("status.unconfirmed");
   }

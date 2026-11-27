@@ -392,3 +392,150 @@ export function ClosePositionDialog(props: ClosePositionDialogProps) {
     </Dialog>
   );
 }
+
+export interface ProtectionConfirmDraft {
+  position: Position;
+  kind: "tp" | "sl";
+  price: string;
+}
+
+export interface ProtectionConfirmDialogProps {
+  draft: () => ProtectionConfirmDraft | null;
+  instrument: () => Instrument | undefined;
+  busy: () => boolean;
+  onCancel: () => void;
+  onConfirm: (draft: ProtectionConfirmDraft) => void;
+}
+
+export function ProtectionConfirmDialog(props: ProtectionConfirmDialogProps) {
+  return (
+    <Dialog
+      testID="protection-confirm-dialog"
+      open={props.draft() !== null}
+      animation="fade"
+      closeOnEscape={!props.busy()}
+      closeOnBackdropPress={!props.busy()}
+      onOpenChange={(e) => {
+        if (!e.open && !props.busy()) props.onCancel();
+      }}
+      onClose={() => Keyboard.dismiss()}
+      backdropClass="bg-black/60"
+      class="w-[360px] max-w-[92%] rounded-xl border border-border bg-card p-4 gap-3"
+      style={{ margin: "auto", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
+    >
+      <If when={props.draft()}>
+        {(d) => {
+          const isTp = () => d().kind === "tp";
+          const pos = () => d().position;
+          const prevVal = () => {
+            const raw = isTp() ? pos().takeProfit : pos().stopLoss;
+            return raw && Number(raw) > 0 ? raw : undefined;
+          };
+          const estPnl = () => {
+            const cs = Number(props.instrument()?.contractSize);
+            const qty = Number(pos().qty);
+            const open = Number(pos().openPrice);
+            const target = Number(d().price);
+            if (!Number.isFinite(cs) || cs <= 0 || !Number.isFinite(qty) || !Number.isFinite(open) || !Number.isFinite(target)) {
+              return null;
+            }
+            return (pos().side === "buy" ? target - open : open - target) * qty * cs;
+          };
+          return (
+            <View class="gap-3">
+              <View class="gap-0.5">
+                <Text class="text-sm font-semibold text-foreground">
+                  {prevVal() ? (isTp() ? translate("protection.adjustTpConfirm") : translate("protection.adjustSlConfirm")) : (isTp() ? translate("protection.setTpConfirm") : translate("protection.setSlConfirm"))}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground">
+                  {translate("protection.updateHint", { positionId: pos().positionId, kind: translate(isTp() ? "protection.tp" : "protection.sl") })}
+                </Text>
+              </View>
+
+              <View class="border-y border-border/70 py-2.5 gap-1.5">
+                <View class="flex-row justify-between">
+                  <Text class="text-[11px] text-muted-foreground">{translate("position.symbolSide")}</Text>
+                  <Text class="text-xs font-semibold text-foreground">
+                    {pos().symbol} · {pos().side === "buy" ? translate("side.long") : translate("side.short")} {pos().qty} {translate("unit.lots")}
+                  </Text>
+                </View>
+                <View class="flex-row justify-between">
+                  <Text class="text-[11px] text-muted-foreground">{translate("position.entryPrice")}</Text>
+                  <Text class="text-xs font-medium text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                    {pos().openPrice}
+                  </Text>
+                </View>
+                <If when={prevVal()}>
+                  {(prev) => (
+                    <View class="flex-row justify-between">
+                      <Text class="text-[11px] text-muted-foreground">{translate("protection.previousPrice", { kind: translate(isTp() ? "protection.tp" : "protection.sl") })}</Text>
+                      <Text class="text-xs font-medium text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                        {prev()}
+                      </Text>
+                    </View>
+                  )}
+                </If>
+                <View class="flex-row justify-between">
+                  <Text class="text-[11px] text-muted-foreground">{translate("protection.targetPrice", { kind: translate(isTp() ? "protection.tp" : "protection.sl") })}</Text>
+                  <Text
+                    testID="protection-target-price"
+                    class="text-xs font-bold"
+                    style={{ fontVariant: ["tabular-nums"] }}
+                    classList={{
+                      "text-emerald-500": isTp(),
+                      "text-rose-500": !isTp(),
+                    }}
+                  >
+                    {d().price}
+                  </Text>
+                </View>
+                <If when={estPnl() !== null}>
+                  <View class="flex-row justify-between">
+                    <Text class="text-[11px] text-muted-foreground">{translate("protection.estimatedPnl")}</Text>
+                    <Text
+                      class="text-xs font-semibold"
+                      style={{ fontVariant: ["tabular-nums"] }}
+                      classList={{
+                        "text-emerald-500": (estPnl() ?? 0) >= 0,
+                        "text-rose-500": (estPnl() ?? 0) < 0,
+                      }}
+                    >
+                      {formatSignedMoney(String(estPnl()))} USD
+                    </Text>
+                  </View>
+                </If>
+              </View>
+
+              <View class="flex-row items-center justify-end gap-2">
+                <View
+                  testID="protection-dialog-cancel"
+                  role="button"
+                  onPress={() => { if (!props.busy()) props.onCancel(); }}
+                  class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 cursor-pointer"
+                >
+                  <Text class="text-xs font-medium text-foreground">{translate("common.cancel")}</Text>
+                </View>
+                <View
+                  testID="protection-dialog-confirm"
+                  role="button"
+                  accessibilityState={{ disabled: props.busy() }}
+                  onPress={() => { if (!props.busy()) props.onConfirm(d()); }}
+                  class="px-3.5 py-1.5 rounded-md cursor-pointer"
+                  classList={{
+                    "bg-emerald-600 hover:bg-emerald-500": isTp(),
+                    "bg-rose-600 hover:bg-rose-500": !isTp(),
+                    "opacity-50": props.busy(),
+                  }}
+                >
+                  <Text class="text-xs font-semibold text-white">
+                    {props.busy() ? translate("order.submitting") : isTp() ? translate("protection.confirmTp") : translate("protection.confirmSl")}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          );
+        }}
+      </If>
+    </Dialog>
+  );
+}

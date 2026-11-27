@@ -25,6 +25,12 @@ export interface PlaceOrder {
   symbol: string; orderType: "market" | "limit"; side: Side; qty: string;
   price?: string; takeProfit?: string; stopLoss?: string;
 }
+export interface ModifyOrder {
+  orderId: string; price?: string; takeProfit?: string; stopLoss?: string;
+}
+export interface PositionProtection {
+  takeProfit?: string; stopLoss?: string;
+}
 export interface Order extends PlaceOrder { orderId: string; trxId: string; price: string }
 export interface HistoricalOrder extends Omit<Order, "trxId"> { trxId?: string; status: "partially_filled" | "filled" | "cancelled"; cumExecQty: string }
 export interface Position {
@@ -48,6 +54,7 @@ export interface CfdApi {
   history(symbol: string, query?: HistoryQuery): Promise<HistoricalOrder[]>;
   closedTrades(startTime: number, endTime: number, cursor?: string): Promise<ClosedTradePage>;
   place(order: PlaceOrder): Promise<{ trxId: string }>;
+  modify(order: ModifyOrder): Promise<{ orderId: string }>;
   cancel(orderId: string): Promise<null>;
   close(positionId: string, qty: string): Promise<null>;
 }
@@ -121,6 +128,23 @@ function validatePrices(order: Pick<PlaceOrder, "orderType" | "side" | "price" |
     const p = price(value), gap = above ? p - reference : reference - p;
     if (gap <= 0n || gap < distance) throw new Error(translate("validation.stops"));
   }
+}
+export function validateProtection(
+  position: Position,
+  protection: PositionProtection,
+  instrument: Instrument | undefined,
+  quote: Ticker,
+  now = Date.now(),
+) {
+  if ((instrument && position.symbol !== instrument.symbol) || position.symbol !== quote.symbol) throw new Error(translate("validation.symbolMismatch"));
+  if (instrument && !["1", "2"].includes(instrument.enable)) throw new Error(translate("validation.suspended"));
+  if (isStale(quote, now)) throw new Error(translate("validation.stale"));
+  if (protection.takeProfit === undefined && protection.stopLoss === undefined) throw new Error(translate("protection.required"));
+  validatePrices(
+    { orderType: "market", side: position.side, takeProfit: protection.takeProfit, stopLoss: protection.stopLoss },
+    instrument,
+    quote,
+  );
 }
 export function checkHistory(query: HistoryQuery, now: number) {
   const { limit = 10, pageNo = 1, cursor, startTime, endTime } = query;

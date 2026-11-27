@@ -21,7 +21,9 @@ import {
   CancelConfirmDialog,
   ClosePositionDialog,
   OrderConfirmDialog,
+  ProtectionConfirmDialog,
 } from "./ConfirmModals";
+import type { ProtectionConfirmDraft } from "./ConfirmModals";
 import { categorizeSymbol, formatMoney, formatTradeSummary, pickDefaultSymbol } from "./format";
 import type { SymbolCategory } from "./format";
 import { AppLogo, LucideIcon } from "./Icons";
@@ -112,6 +114,7 @@ export function TradingApp(props: TradingAppProps) {
 
   // Modals & floating toasts
   const confirmOrder = signal<PlaceOrder | null>(null);
+  const confirmProtection = signal<ProtectionConfirmDraft | null>(null);
   const confirmCancel = signal<Order | null>(null);
   const confirmClose = signal<Position | null>(null);
 
@@ -321,6 +324,7 @@ export function TradingApp(props: TradingAppProps) {
     batch(() => {
       selectedSymbol.set(sym);
       confirmOrder.set(null);
+      confirmProtection.set(null);
       openOrders.set([]);
       historyOrders.set([]);
       historyCursors.set([undefined]);
@@ -340,6 +344,8 @@ export function TradingApp(props: TradingAppProps) {
 
   function handleIntervalChange(next: Interval) {
     if (next === interval()) return;
+    confirmOrder.set(null);
+    confirmProtection.set(null);
     interval.set(next);
     void refreshCandles(selectedSymbol(), next);
   }
@@ -404,6 +410,22 @@ export function TradingApp(props: TradingAppProps) {
     } catch (e) {
       confirmCancel.set(null);
       showNotice("error", e instanceof Error ? e.message : translate("cancel.failed"));
+    } finally {
+      tradeBusy.set(false);
+    }
+  }
+
+  async function executeModifyProtection(draft: ProtectionConfirmDraft) {
+    if (tradeBusy()) return;
+    tradeBusy.set(true);
+    try {
+      const protection = draft.kind === "tp" ? { takeProfit: draft.price } : { stopLoss: draft.price };
+      const result = await session().modifyProtection(draft.position.positionId, protection);
+      confirmProtection.set(null);
+      await afterTradeResult(result);
+    } catch (e) {
+      confirmProtection.set(null);
+      showNotice("error", e instanceof Error ? e.message : translate("protection.failed"));
     } finally {
       tradeBusy.set(false);
     }
@@ -679,6 +701,7 @@ export function TradingApp(props: TradingAppProps) {
                 onRetryCandles={() => { void refreshCandles(); }}
                 onRefreshQuotes={() => { void refreshQuotes(); }}
                 onRequestOrderConfirm={(o) => { Keyboard.dismiss(); confirmOrder.set(o); }}
+                onRequestProtectionConfirm={(d) => { Keyboard.dismiss(); confirmProtection.set(d); }}
                 onRequestCancelOrder={(o) => confirmCancel.set(o)}
                 onRequestClosePosition={(p) => confirmClose.set(p)}
                 onNavigateTab={(tab) => {
@@ -839,6 +862,14 @@ export function TradingApp(props: TradingAppProps) {
         busy={tradeBusy}
         onCancel={() => confirmClose.set(null)}
         onConfirm={(p, q) => { void executeClosePosition(p, q); }}
+      />
+
+      <ProtectionConfirmDialog
+        draft={confirmProtection}
+        instrument={() => instruments().find((i) => i.symbol === confirmProtection()?.position.symbol)?.rule}
+        busy={tradeBusy}
+        onCancel={() => confirmProtection.set(null)}
+        onConfirm={(d) => { void executeModifyProtection(d); }}
       />
     </View>
   );
